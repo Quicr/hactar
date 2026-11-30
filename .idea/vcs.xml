@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="VcsDirectoryMappings">
+    <mapping directory="" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/firmware/net/components/nlohmann_json/lib" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/firmware/net/components/quicr/lib" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/firmware/net/components/quicr/lib/dependencies/doctest" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/firmware/net/components/quicr/lib/dependencies/mbedtls" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/firmware/net/components/quicr/lib/dependencies/mbedtls/framework" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/firmware/net/components/quicr/lib/dependencies/mbedtls/tf-psa-crypto" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/firmware/net/components/quicr/lib/dependencies/mbedtls/tf-psa-crypto/framework" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/firmware/net/components/quicr/lib/dependencies/picoquic" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/firmware/net/components/quicr/lib/dependencies/spdlog" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/firmware/ui/dependencies/sframe" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/link" vcs="Git" />
+  </component>
+</project>
