@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hactar UI · Peripheral map</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0b1019; --panel: #111a27; --line: #26364b; --text: #e5edf8; --muted: #9baec6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, sans-serif; }
+    header { padding: 24px 28px 16px; border-bottom: 1px solid var(--line); }
+    .eyebrow { color: #7bb5ff; letter-spacing: .15em; font-size: 11px; font-weight: 700; }
+    h1 { margin: 4px 0; font-size: 27px; letter-spacing: -.03em; }
+    header p { margin: 4px 0 16px; color: var(--muted); }
+    .tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input, button { font: inherit; color: var(--text); background: #182335; border: 1px solid #354a64; border-radius: 7px; padding: 8px 12px; }
+    input { width: min(100%, 320px); }
+    button { cursor: pointer; }
+    button:hover { background: #24354c; }
+    :focus-visible { outline: 2px solid #89c4ff; outline-offset: 3px; }
+    a { color: #89c4ff; }
+    .legend { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 14px; color: var(--muted); font-size: 12px; }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--color); }
+    main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+    .canvas { overflow: auto; padding: 18px; }
+    svg { display: block; width: 80%; height: auto; margin: auto; }
+    aside { position: sticky; top: 0; padding: 24px; border-left: 1px solid var(--line); background: var(--panel); max-height: 100vh; overflow: auto; min-height: 500px; }
+    aside h2 { margin: 5px 0 18px; font-size: 23px; }
+    dl { margin: 0; }
+    dt { margin-top: 14px; color: var(--muted); font-size: 12px; }
+    dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+    .badge { display: inline-block; color: #9ac8ff; background: #1a304c; border-radius: 4px; padding: 3px 7px; font-size: 11px; }
+    .sources { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 16px; font-size: 12px; }
+    .sources a { display: block; margin-top: 5px; }
+    .node { cursor: pointer; }
+    .node rect { fill: #142033; stroke: var(--accent); stroke-width: 1.3; }
+    .node:hover rect, .node.selected rect { fill: #1d3049; stroke-width: 2.5; }
+    .node .title { fill: #edf5ff; font: 600 16px system-ui, sans-serif; }
+    .node .label { fill: #a8bdd6; font: 12px ui-monospace, monospace; }
+    .node .tag { fill: var(--accent); font: 600 11px system-ui, sans-serif; letter-spacing: .04em; }
+    .wire { fill: none; stroke-width: 2; opacity: .75; }
+    .wire.active { stroke-width: 3.5; opacity: 1; }
+    .dim { opacity: .17; }
+    .core rect { fill: #101d30; stroke: #5879a0; }
+    .core text { fill: #dceaff; }
+    .port-label { font: 12px ui-monospace, monospace; fill: #b4cae6; }
+    .port-title { font: 600 12px system-ui, sans-serif; }
+    .core .port-box { fill: #17263a; stroke: #31465f; stroke-width: 1; }
+    footer { padding: 16px 28px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+    @media (max-width: 1050px) { main { grid-template-columns: 1fr; } aside { position: static; max-height: none; min-height: 0; border-left: 0; border-top: 1px solid var(--line); } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">HACTAR / UI FIRMWARE</div>
+    <h1>Peripheral connections</h1>
+    <p>STM32F405 · 168 MHz · Proposed timer assignments · Select a device for pins and settings</p>
+    <div class="tools">
+      <input id="search" type="search" aria-label="Find a device, interface, or pin" placeholder="Find a device, interface, or pin…">
+      <button id="zoom-out" aria-label="Zoom out">−</button>
+      <button id="zoom-in" aria-label="Zoom in">+</button>
+      <button id="reset">Reset view</button>
+      <span id="matches" role="status" aria-live="polite"></span>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="--color:#76b5ff"></i>SPI</span>
+      <span><i class="dot" style="--color:#c49cff"></i>I2S</span>
+      <span><i class="dot" style="--color:#55d6bb"></i>I2C · shared bus</span>
+      <span><i class="dot" style="--color:#ffbf70"></i>UART</span>
+      <span><i class="dot" style="--color:#9cadc4"></i>GPIO / clock / debug</span>
+      <span><i class="dot" style="--color:#f1d56c"></i>STM32 timers</span>
+      <span>Arrows: signal direction</span>
+      <span>Dashed: software callback · Solid: configured signal</span>
+    </div>
+  </header>
+  <main>
+    <div class="canvas">
+      <svg id="map" viewBox="-360 0 1840 1150" role="img" aria-labelledby="map-title map-description">
+        <title id="map-title">UI processor peripheral connections</title>
+        <desc id="map-description">STM32F405 interfaces and timers TIM2 through TIM6 connected to display, audio codec, EEPROM, management and network processors, keyboard, buttons, LED, external clock, and debugger. Timer assignments show the proposed mapping. Dashed timer links are software callbacks. Solid links are channel signals. Selectable devices expose configuration details.</desc>
+        <defs id="markers"></defs>
+        <g id="wires"></g>
+        <g class="core">
+          <rect x="420" y="20" width="270" height="1080" rx="16"></rect>
+          <text x="555" y="48" text-anchor="middle" style="font:700 19px system-ui">STM32F405 UI</text>
+          <text x="555" y="69" text-anchor="middle" style="font:12px system-ui;fill:#9baec6">HCLK 168 MHz · PCLK1 42 · PCLK2 84</text>
+          <g id="ports"></g>
+          <text x="555" y="1075" text-anchor="middle" style="font:12px system-ui;fill:#9baec6">Internal: CRC · RNG 48 MHz</text>
+        </g>
+        <g id="devices"></g>
+      </svg>
+    </div>
+    <aside id="details" aria-live="polite" aria-label="Selected peripheral configuration"></aside>
+  </main>
+  <footer>Configuration reference: <a href="../docs/peripherals.md">docs/peripherals.md</a> · No external scripts or libraries</footer>
+  <script>
+    "use strict";
+    const colors = { spi: "#76b5ff", audio: "#c49cff", i2c: "#55d6bb", uart: "#ffbf70", gpio: "#9cadc4", timer: "#f1d56c" };
+    const devices = [
+      { id: "clock", name: "External clock", group: "gpio", tag: "HSE / BYPASS", x: 20, y: 40,
+        lines: ["HSE · PH0 · 12 MHz · bypass", "PLL: /M 6 · ×N 168 · /P 2 · /Q 7", "System clock mux: PLLCLK"],
+        settings: [
+          ["HSE", "12 MHz · bypass"],
+          ["HSE pin", "PH0"],
+          ["PLL source mux · RCC_PLLCFGR.PLLSRC", "HSE"],
+          ["/M · RCC_PLLCFGR.PLLM", "6"],
+          ["×N · RCC_PLLCFGR.PLLN", "168"],
+          ["/P · RCC_PLLCFGR.PLLP", "2 (field encoding 0)"],
+          ["/Q · RCC_PLLCFGR.PLLQ", "7"],
+          ["System clock mux · RCC_CFGR.SW", "PLLCLK"],
+          ["AHB prescaler · RCC_CFGR.HPRE", "1 (field encoding 0b0000)"],
+          ["APB1 prescaler · RCC_CFGR.PPRE1", "4 (field encoding 0b101)"],
+          ["APB2 prescaler · RCC_CFGR.PPRE2", "2 (field encoding 0b100)"],
+          ["PLLI2S ×N · RCC_PLLI2SCFGR.PLLI2SN", "50"],
+          ["PLLI2S /R · RCC_PLLI2SCFGR.PLLI2SR", "2"],
+          ["PLL input", "12 MHz / 6 = 2 MHz"],
+          ["PLL VCO", "2 MHz × 168 = 336 MHz"],
+          ["SYSCLK", "336 MHz / 2 = 168 MHz"],
+          ["HCLK", "168 MHz / 1 = 168 MHz"],
+          ["PCLK1", "168 MHz / 4 = 42 MHz"],
+          ["APB1 timer clock", "42 MHz × 2 = 84 MHz"],
+          ["PCLK2", "168 MHz / 2 = 84 MHz"],
+          ["APB2 timer clock", "84 MHz × 2 = 168 MHz"],
+          ["PLLQ clock", "336 MHz / 7 = 48 MHz"],
+          ["PLLI2S clock", "12 MHz / 6 × 50 / 2 = 50 MHz"]
+        ], sources: ["Core/Src/main.c", "Core/Src/stm32f4xx_hal_msp.c", "Core/Inc/stm32f4xx_hal_conf.h"] },
+      { id: "keyboard", name: "Q10 keyboard", group: "gpio", tag: "GPIO MATRIX · 5 × 7", x: 20, y: 230,
+        lines: ["Columns → PB11–PB14, PC15", "Rows ← PC4/5/9/12/13/14, PB15", "TIM6 · 50 Hz scan"],
+        settings: [["Columns 1–5", "PB11, PB12, PB13, PB14, PC15 · output push-pull · no pull"], ["Rows 1–7", "PC4, PC5, PC9, PC12, PC13, PC14, PB15 · input · pull-down"], ["Scan polarity", "Column high; row high = pressed"], ["TIM6", "84 MHz / (16799 + 1) / (99 + 1) = 50 Hz"], ["Debounce / repeat", "200 ms / 300 ms"]], sources: ["src/keyboard.cc", "src/app_main.cc", "Core/Inc/main.h"] },
+      { id: "ptt", name: "PTT buttons", group: "gpio", tag: "GPIO INPUTS",
+        lines: ["PTT PC0 · AI PTT PC1", "Pull-up · active high", "TIM2 · 990.1 Hz polling"],
+        settings: [["PTT / AI PTT", "PC0 / PC1 · input pull-up · active high"], ["Debounce", "0 ms"], ["TIM2 polling", "84 MHz / (839 + 1) / (100 + 1) = 990.1 Hz"], ["TIM5 AI PTT tail", "84 MHz / (8399 + 1) / (4999 + 1) = 2 Hz"]], sources: ["src/app_main.cc", "src/button.cc", "Core/Inc/main.h"] },
+      { id: "volume", name: "Volume buttons", group: "gpio", tag: "GPIO INPUTS",
+        lines: ["Volume + PB10 / − PD2", "No pull · active high", "Debounce 20 ms · repeat 100 ms"],
+        settings: [["Volume up / down", "PB10 / PD2 · input · no pull · active high"], ["Debounce / repeat", "20 ms / 100 ms"], ["Polling", "TIM2 · 990.1 Hz"]], sources: ["src/app_main.cc", "src/button.cc", "Core/Inc/main.h"] },
+      { id: "headset", name: "Headset connector", group: "gpio", tag: "GPIO INPUTS",
+        lines: ["Mic/PTT PA4 · plug detect PB1", "PA4 active low · no pull", "PB1 input · no pull"],
+        settings: [["Headset mic/PTT IO", "PA4 · digital input · no pull · active low"], ["Plug detect", "PB1 · input · no pull"], ["Debounce", "0 ms"], ["Polling", "TIM2 · 990.1 Hz"]], sources: ["src/app_main.cc", "Core/Inc/main.h"] },
+      { id: "debug", name: "SWD debugger", group: "gpio", tag: "SWD",
+        lines: ["SWDIO PA13 ↔", "SWCLK PA14 ←", "Serial wire debug"],
+        settings: [["SWDIO", "PA13 · bidirectional"], ["SWCLK", "PA14 · input from probe"]], sources: ["ui.ioc", "Core/Inc/main.h"] },
+      { id: "display", name: "ILI9341 display", group: "spi", tag: "SPI1 · 42 MHz", x: 780, y: 40,
+        lines: ["SCK PA5 → · MOSI PA7 →", "CS PB3 · DC PB8 · RST PB9", "Backlight PA8 · RGB565"],
+        settings: [["Peripheral", "SPI1 · APB2"], ["Mode", "Master · mode 0"], ["Clock", "84 MHz / 2 = 42 MHz"], ["Data", "8-bit · MSB first"], ["SCK", "PA5 - AF5"], ["MOSI", "PA7 - AF5"], ["MISO", "PA6 - AF5"], ["CS", "PB3 - active low"], ["DC", "PB8"], ["Reset", "PB9 - active low"], ["Backlight", "PA8 - active high"], ["NSS", "Software"], ["TI mode", "Disabled"], ["CRC", "Disabled · polynomial 10"], ["Pixels", "RGB565"], ["Resolution", "320 × 240 · landscape"], ["TX DMA", "DMA2 stream 3 / channel 3 · normal · byte · low priority"], ["RX DMA", "DMA2 stream 0 / channel 3 · configured, unused"]], sources: ["src/graphics/ili9341.cc", "src/screen.cc", "Core/Src/main.c"] },
+      { id: "audio", name: "ES8311 audio codec", group: "audio", tag: "I2S3 + I2S3ext / I2C1", x: 780, y: 245,
+        lines: ["BCLK PC10 ← · LRCLK PA15 ←", "DAC PB5 → · ADC PB4 ←", "Control: I2C1 · address 0x18"],
+        settings: [["Peripheral", "I2S3 / I2S3ext"], ["Mode", "ES8311 master · STM32 slave full-duplex"], ["BCLK", "PC10 - AF6 · input"], ["LRCLK", "PA15 - AF6 · input"], ["DAC data", "PB5 - AF6 · output"], ["ADC data", "PB4 - AF7 · input"], ["SCL", "PB6 - AF4 · I2C1"], ["SDA", "PB7 - AF4 · I2C1"], ["STM32 format", "Left-justified · 16-bit data · 32-bit slots · 2 slots"], ["Sample rate", "8 kHz"], ["I2C clock", "100 kHz"], ["I2C address", "0x18 · 7-bit"], ["UI MCLK output", "Disabled"], ["TX DMA", "DMA1 stream 7 / channel 0 · circular · halfword · high priority"], ["RX DMA", "DMA1 stream 0 / channel 3 · circular · halfword · high priority"]], sources: ["src/audio_chip.cc", "Core/Src/main.c", "../shared_inc/constants.hh"] },
+      { id: "eeprom", name: "M24C02 EEPROM", group: "i2c", tag: "I2C1 · 100 kHz", x: 780, y: 440,
+        lines: ["Shared SCL PB6 / SDA PB7", "7-bit address 0x50", "256 bytes · HAL address 0xA0"],
+        settings: [["Peripheral", "I2C1 · shared with ES8311"], ["Clock", "100 kHz"], ["SCL", "PB6 - AF4 · open drain · no pull"], ["SDA", "PB7 - AF4 · open drain · no pull"], ["Address", "0x50 · 7-bit; HAL 0xA0"], ["Mode", "Master · standard"], ["Duty cycle", "2"], ["Clock stretching", "Enabled"], ["Own addresses", "0 / 0"], ["Dual addressing", "Disabled"], ["General call", "Disabled"], ["Transfers", "Blocking · no DMA"], ["Capacity", "256 bytes"], ["Driver page size", "16 bytes"], ["Write delay", "10 ms"], ["Version offset", "0"], ["SFrame key offset", "16"]], sources: ["inc/m24c02_eeprom.hh", "inc/config_storage.hh"] },
+      { id: "mgmt", name: "Management MCU", group: "uart", tag: "USART1 · 1 Mbaud · 8E1", x: 780, y: 600,
+        lines: ["TX — PA9", "RX — PA10", "UI_STAT · BOOT0 · BOOT1"],
+        settings: [["Peripheral", "USART1 · APB2"], ["TX", "PA9 - AF7 · no pull"], ["RX", "PA10 - AF7 · no pull"], ["UI_STAT", "PC11 - output push-pull · pull-down · initially low"], ["BOOT0", "Dedicated BOOT0 pin - input from MGMT"], ["BOOT1", "PB2 - input · no pull"], ["Baud", "1,000,000"], ["Format", "8E1"], ["Mode", "TX + RX"], ["Oversampling", "16×"], ["Flow control", "None"], ["TX DMA", "DMA2 stream 7 / channel 4 · normal · byte"], ["RX DMA", "DMA2 stream 5 / channel 4 · circular · receive-to-idle · byte"]], sources: ["Core/Src/main.c", "Core/Inc/main.h", "src/serial.cc", "src/app_main.cc", "../../hardware/ev19.2/ui.kicad_sch"] },
+      { id: "net", name: "Network MCU", group: "uart", tag: "USART2 · 460800 baud · 8N1", x: 780, y: 770,
+        lines: ["TX — PA2 →", "RX — PA3 ←", "UI_READY PC2 · NET_READY PC3"],
+        settings: [["Peripheral", "USART2 · APB1"], ["TX", "PA2 - AF7 · no pull"], ["RX", "PA3 - AF7 · pull-down"], ["Baud", "460,800"], ["Format", "8N1"], ["Mode", "TX + RX"], ["Oversampling", "16×"], ["Flow control", "None"], ["UI_READY", "PC2 - output · initially low · TIM4 200 µs (proposed)"], ["NET_READY", "PC3 - input · EXTI rising · no pull"], ["TX DMA", "DMA1 stream 6 / channel 4 · normal · byte"], ["RX DMA", "DMA1 stream 5 / channel 4 · circular · receive-to-idle · byte"]], sources: ["Core/Src/main.c", "src/serial.cc", "src/app_main.cc"] },
+      { id: "led", name: "RGB LED", group: "gpio", tag: "GPIO / TIM3", x: 780, y: 950,
+        lines: ["Red PC6 · green PC7 · blue PC8", "AF2 · TIM3 CH1 / CH2 / CH3", "PWM1 · pulse 0 · 5 kHz"],
+        settings: [["Red / green / blue", "PC6 / PC7 / PC8"], ["Pin mode", "AF2 TIM3 · push-pull · no pull · low GPIO speed"], ["Timer channels", "TIM3_CH1 / CH2 / CH3"], ["Timer", "84 MHz / (83 + 1) / (199 + 1) = 5 kHz"], ["PWM configuration", "PWM1 · active high · pulse 0 · fast disabled"], ["Application helpers", "GPIO writes · active low"]], sources: ["src/led_control.cc", "Core/Src/stm32f4xx_hal_msp.c"] }
+    ];
+    const timers = [
+      { id: "tim2", name: "TIM2 · Button polling", psc: 839, arr: 100,
+        counter: "84 MHz / (839 + 1) = 100 kHz", period: "(100 + 1) / 100 kHz = 1.01 ms", rate: "990.1 Hz",
+        lines: ["PSC 839 · ARR 100 · 990.1 Hz", "PTT · volume · headset mic/PTT", "Software polling · startup enabled"],
+        settings: [["State", "Started at startup"], ["Callback", "Button::Update()"], ["PTT", "PC0"], ["AI PTT", "PC1"], ["Volume up", "PB10"], ["Volume down", "PD2"], ["Headset mic/PTT", "PA4"], ["Timer output pins", "None"]] },
+      { id: "tim3", name: "TIM3 · RGB LED", psc: 83, arr: 199,
+        counter: "84 MHz / (83 + 1) = 1 MHz", period: "(199 + 1) / 1 MHz = 200 µs", rate: "5 kHz",
+        lines: ["PSC 83 · ARR 199 · 5 kHz", "RGB PC6/7/8 · AF2 channels", "PWM1 · active high"],
+        settings: [["Assignment", "RGB LED only · proposed"], ["One-pulse · TIM3_CR1.OPM", "Disabled (0) · proposed"], ["Red · CH1", "PC6 - AF2"], ["Green · CH2", "PC7 - AF2"], ["Blue · CH3", "PC8 - AF2"], ["PWM mode", "PWM1"], ["Polarity", "Active high"], ["CCR1 / CCR2 / CCR3", "0 / 0 / 0"], ["Fast mode", "Disabled"], ["PWM channels", "Not started"]] },
+      { id: "tim4", name: "TIM4 · UI_READY", psc: 83, arr: 199,
+        counter: "84 MHz / (83 + 1) = 1 MHz", period: "(199 + 1) / 1 MHz = 200 µs", rate: "5 kHz",
+        lines: ["PSC 83 · ARR 199 · 200 µs", "UI_READY PC2 · software callback", "Audio-triggered one-shot"],
+        settings: [["Assignment", "UI_READY · proposed"], ["Trigger", "Audio callback"], ["One-pulse · TIM4_CR1.OPM", "Single (1) · proposed"], ["UI_READY", "PC2 - GPIO output; callback sets low"], ["Timer output pins", "None"]] },
+      { id: "tim5", name: "TIM5 · AI PTT tail", psc: 8399, arr: 4999,
+        counter: "84 MHz / (8399 + 1) = 10 kHz", period: "(4999 + 1) / 10 kHz = 500 ms", rate: "2 Hz",
+        lines: ["PSC 8399 · ARR 4999 · 500 ms", "AI PTT release · software callback", "No timer output pins"],
+        settings: [["State", "Started on AI PTT release"], ["AI PTT", "PC1 - GPIO input"], ["Callback", "ptt_ai_state = Last_Send · proposed"], ["Timer output pins", "None"]] },
+      { id: "tim6", name: "TIM6 · Keyboard scan", psc: 16799, arr: 99,
+        counter: "84 MHz / (16799 + 1) = 5 kHz", period: "(99 + 1) / 5 kHz = 20 ms", rate: "50 Hz",
+        lines: ["PSC 16799 · ARR 99 · 50 Hz", "Keyboard matrix · software callback", "No timer output pins"],
+        settings: [["State", "Started at startup"], ["Callback", "Keyboard::Scan()"], ["Scan interval", "20 ms"], ["Timer output pins", "None"]] }
+    ];
+    timers.forEach(timer => {
+      devices.push({
+        ...timer, group: "timer", tag: "STM32 TIMER · APB1",
+        settings: [
+          ["Bus", "APB1"], ["Input clock", "PCLK1 × 2 = 42 MHz × 2 = 84 MHz"],
+          [`PSC · ${timer.id.toUpperCase()}_PSC`, String(timer.psc)],
+          [`ARR · ${timer.id.toUpperCase()}_ARR`, String(timer.arr)],
+          ["Counter clock", timer.counter], ["Update period", timer.period], ["Update rate", timer.rate],
+          ["Counter mode", "Up"], ["Auto-reload preload · ARPE", "Disabled (0)"],
+          ["Master trigger · MMS", "Reset (0)"], ["Master/slave mode · MSM", "Disabled (0)"],
+          ["IRQ priority / subpriority", "0 / 0"], ...timer.settings
+        ],
+        sources: ["Core/Src/main.c", "Core/Src/stm32f4xx_hal_msp.c", "src/app_main.cc"]
+      });
+    });
+    const ns = "http://www.w3.org/2000/svg";
+    function element(tag, attrs = {}, text) {
+      const node = document.createElementNS(ns, tag);
+      Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+    Object.entries(colors).forEach(([group, color]) => {
+      const marker = element("marker", { id: `arrow-${group}`, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" });
+      marker.append(element("path", { d: "M 0 0 L 10 5 L 0 10 z", fill: color }));
+      document.querySelector("#markers").append(marker);
+    });
+    const portData = [
+      ["HSE", "PH0 · 12 MHz", 110],
+      ["SPI1", "PA5/6/7 · PB3/8/9 · PA8", 185],
+      ["Keyboard GPIO", "5 OUT / 7 IN · TIM6", 260],
+      ["I2S3 / I2S3ext", "PA15 · PC10 · PB4/5", 335],
+      ["PTT GPIO", "PC0 / PC1 · TIM2", 410],
+      ["I2C1 · shared bus", "PB6 SCL · PB7 SDA", 485],
+      ["Volume GPIO", "PB10 / PD2 · TIM2", 560],
+      ["USART1 / MGMT GPIO", "PA9/10 · PC11 · PB2 · BOOT0", 635],
+      ["Headset GPIO", "PA4 / PB1", 710],
+      ["USART2 + GPIO", "PA2/3 · PC2/3", 785],
+      ["SWD", "PA13 / PA14", 860],
+      ["TIM3 / LED GPIO", "PC6/7/8", 935]
+    ];
+    portData.forEach(([title, pins, y]) => {
+      const port = element("g");
+      port.append(element("rect", { x: 435, y: y - 26, width: 240, height: 52, rx: 6, class: "port-box" }));
+      port.append(element("text", { x: 450, y: y - 5, class: "port-title" }, title));
+      port.append(element("text", { x: 450, y: y + 14, class: "port-label" }, pins));
+      document.querySelector("#ports").append(port);
+    });
+    const positions = {
+      clock: [20, 40], keyboard: [20, 195], ptt: [20, 350], volume: [20, 505],
+      headset: [20, 660], debug: [20, 815],
+      display: [780, 40], audio: [780, 245], eeprom: [780, 440],
+      mgmt: [780, 600], net: [780, 770], led: [780, 950],
+      tim5: [-340, 350], tim6: [-340, 195], tim2: [-340, 505],
+      tim3: [1160, 950], tim4: [1160, 770]
+    };
+    const links = [
+      ["clock", "gpio", "M320 105 H370 V110 H420", "end"],
+      ["keyboard", "gpio", "M320 260 H420", "both"],
+      ["ptt", "gpio", "M320 415 H370 V410 H420", "end"],
+      ["volume", "gpio", "M320 570 H370 V560 H420", "end"],
+      ["headset", "gpio", "M320 725 H370 V710 H420", "end"],
+      ["debug", "gpio", "M320 880 H370 V860 H420", "both"],
+      ["display", "spi", "M690 185 H735 V105 H780", "end"],
+      ["audio", "audio", "M690 335 H780", "both"],
+      ["audio", "i2c", "M690 485 H730 V365 H780", "both"],
+      ["eeprom", "i2c", "M730 485 V505 H780", "both"],
+      ["mgmt", "uart", "M690 635 H735 V665 H780", "none"],
+      ["net", "uart", "M690 785 H735 V835 H780", "both"],
+      ["led", "gpio", "M690 935 H735 V1015 H780", "end"]
+    ];
+    links.forEach(([id, group, d, direction]) => {
+      const attrs = { d, stroke: colors[group], class: "wire", "data-device": id };
+      if (direction !== "none") attrs["marker-end"] = `url(#arrow-${group})`;
+      if (direction === "both") attrs["marker-start"] = `url(#arrow-${group})`;
+      document.querySelector("#wires").append(element("path", attrs));
+    });
+    const timerLinks = [
+      ["tim2", "ptt", "M-40 540 H-20 V430 H20", "Polling · TIM2 callback", true],
+      ["tim2", "volume", "M-40 570 H20", "Polling · TIM2 callback", true],
+      ["tim2", "headset", "M-40 600 H-20 V725 H20", "Mic/PTT polling · TIM2 callback", true],
+      ["tim6", "keyboard", "M-40 260 H20", "Matrix scan · TIM6 callback", true],
+      ["tim5", "ptt", "M-40 415 H20", "AI PTT release tail · TIM5 callback", true],
+      ["audio", "tim4", "M1080 335 H1140 V800 H1160", "Audio callback starts TIM4 · proposed", true],
+      ["tim4", "net", "M1160 860 H1080", "UI_READY PC2 · TIM4 callback · proposed", true],
+      ["tim3", "led", "M1160 1040 H1080", "TIM3_CH1/2/3 · PC6/7/8 AF2 · PWM not started", false]
+    ];
+    timerLinks.forEach(([timer, target, d, label, software]) => {
+      const wire = element("path", {
+        d, stroke: colors.timer, class: "wire", "data-device": timer, "data-target": target,
+        "marker-end": "url(#arrow-timer)"
+      });
+      if (software) wire.setAttribute("stroke-dasharray", "6 5");
+      wire.append(element("title", {}, label));
+      document.querySelector("#wires").append(wire);
+    });
+    devices.forEach(device => {
+      const [x, y] = positions[device.id];
+      const node = element("g", { class: "node", transform: `translate(${x},${y})`, tabindex: 0, role: "button", "aria-label": `${device.name}: show configuration`, "aria-pressed": "false", "data-device": device.id, style: `--accent:${colors[device.group]}` });
+      node.append(element("rect", { width: 300, height: 130, rx: 10 }));
+      node.append(element("text", { x: 16, y: 23, class: "tag" }, device.tag));
+      node.append(element("text", { x: 16, y: 49, class: "title" }, device.name));
+      device.lines.forEach((line, index) => node.append(element("text", { x: 16, y: 73 + 18 * index, class: "label" }, line)));
+      node.addEventListener("click", () => select(device.id));
+      node.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); select(device.id); }
+      });
+      document.querySelector("#devices").append(node);
+    });
+    let selected = "display";
+    function select(id) {
+      selected = id;
+      const device = devices.find(item => item.id === id);
+      document.querySelectorAll(".node").forEach(node => {
+        const active = node.dataset.device === id;
+        node.classList.toggle("selected", active);
+        node.setAttribute("aria-pressed", String(active));
+      });
+      document.querySelectorAll(".wire[data-device]").forEach(wire => wire.classList.toggle("active", wire.dataset.device === id || wire.getAttribute("data-target") === id));
+      const aside = document.querySelector("#details");
+      aside.replaceChildren();
+      const badge = document.createElement("span"); badge.className = "badge"; badge.textContent = device.tag;
+      const title = document.createElement("h2"); title.textContent = device.name;
+      const list = document.createElement("dl");
+      device.settings.forEach(([key, value]) => {
+        const term = document.createElement("dt"); term.textContent = key;
+        const definition = document.createElement("dd"); definition.textContent = value;
+        list.append(term, definition);
+      });
+      const sources = document.createElement("div"); sources.className = "sources"; sources.textContent = "CONFIGURATION SOURCES";
+      device.sources.forEach(path => {
+        const link = document.createElement("a"); link.href = `../${path}`; link.textContent = path; sources.append(link);
+      });
+      aside.append(badge, title, list, sources);
+    }
+    const search = document.querySelector("#search");
+    function filter() {
+      const query = search.value.toLowerCase().trim();
+      const matching = devices.filter(device => JSON.stringify(device).toLowerCase().includes(query));
+      const ids = new Set(matching.map(device => device.id));
+      document.querySelectorAll("[data-device]").forEach(node => node.classList.toggle("dim", !ids.has(node.dataset.device) && !ids.has(node.getAttribute("data-target"))));
+      document.querySelector("#matches").textContent = query ? `${matching.length} matching devices` : "";
+      if (query && matching.length === 1) select(matching[0].id);
+    }
+    search.addEventListener("input", filter);
+    const defaultZoom = .8;
+    let zoom = defaultZoom;
+    function setZoom(value) {
+      zoom = Math.max(.35, Math.min(2.5, value));
+      document.querySelector("#map").style.width = `${zoom * 100}%`;
+    }
+    document.querySelector("#zoom-in").addEventListener("click", () => setZoom(zoom + .25));
+    document.querySelector("#zoom-out").addEventListener("click", () => setZoom(zoom - .25));
+    document.querySelector("#reset").addEventListener("click", () => {
+      search.value = ""; filter(); setZoom(defaultZoom); select("display");
+      document.querySelector(".canvas").scrollTo(0, 0);
+    });
+    setZoom(defaultZoom);
+    select(selected);
+  </script>
+</body>
+</html>
