@@ -7,6 +7,7 @@
   <style>
     :root { color-scheme: dark; --bg: #0b1019; --panel: #111a27; --line: #26364b; --text: #e5edf8; --muted: #9baec6; }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, sans-serif; }
     header { padding: 24px 28px 16px; border-bottom: 1px solid var(--line); }
     .eyebrow { color: #7bb5ff; letter-spacing: .15em; font-size: 11px; font-weight: 700; }
@@ -17,6 +18,9 @@
     input { width: min(100%, 320px); }
     button { cursor: pointer; }
     button:hover { background: #24354c; }
+    button[aria-pressed="true"] { background: #23456b; border-color: #7bb5ff; }
+    .views { display: flex; gap: 8px; margin: 12px 0; }
+    #zoom-controls { display: inline-flex; gap: 10px; }
     :focus-visible { outline: 2px solid #89c4ff; outline-offset: 3px; }
     a { color: #89c4ff; }
     .legend { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 14px; color: var(--muted); font-size: 12px; }
@@ -47,6 +51,18 @@
     .port-title { font: 600 12px system-ui, sans-serif; }
     .core .port-box { fill: #17263a; stroke: #31465f; stroke-width: 1; }
     footer { padding: 16px 28px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+    #pin-reference { padding: 24px 28px; }
+    #pin-reference h2 { margin: 0 0 16px; }
+    .pin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 540px), 1fr)); gap: 20px; align-items: start; }
+    .pin-group { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+    .pin-group h3 { margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line); color: #a8d0ff; }
+    .pin-table-wrap { overflow-x: auto; }
+    .pin-group table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .pin-group th, .pin-group td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #203045; vertical-align: top; }
+    .pin-group th { color: var(--muted); font-weight: 500; }
+    .pin-group td:first-child { color: #dceaff; font-family: ui-monospace, monospace; white-space: nowrap; }
+    .pin-group tbody tr:last-child td { border-bottom: 0; }
+    .pin-group p { margin: 14px 16px; color: var(--muted); }
     @media (max-width: 1050px) { main { grid-template-columns: 1fr; } aside { position: static; max-height: none; min-height: 0; border-left: 0; border-top: 1px solid var(--line); } }
   </style>
 </head>
@@ -55,14 +71,20 @@
     <div class="eyebrow">HACTAR / UI FIRMWARE</div>
     <h1>Peripheral connections</h1>
     <p>STM32F405 · 168 MHz · Proposed timer assignments · Select a device for pins and settings</p>
+    <nav class="views" aria-label="Reference view">
+      <button id="view-connections" aria-pressed="true" aria-controls="connections">Connections</button>
+      <button id="view-pins" aria-pressed="false" aria-controls="pin-reference">Pin reference</button>
+    </nav>
     <div class="tools">
       <input id="search" type="search" aria-label="Find a device, interface, or pin" placeholder="Find a device, interface, or pin…">
-      <button id="zoom-out" aria-label="Zoom out">−</button>
-      <button id="zoom-in" aria-label="Zoom in">+</button>
-      <button id="reset">Reset view</button>
+      <span id="zoom-controls">
+        <button id="zoom-out" aria-label="Zoom out">−</button>
+        <button id="zoom-in" aria-label="Zoom in">+</button>
+        <button id="reset">Reset view</button>
+      </span>
       <span id="matches" role="status" aria-live="polite"></span>
     </div>
-    <div class="legend">
+    <div id="connection-legend" class="legend">
       <span><i class="dot" style="--color:#76b5ff"></i>SPI</span>
       <span><i class="dot" style="--color:#c49cff"></i>I2S</span>
       <span><i class="dot" style="--color:#55d6bb"></i>I2C · shared bus</span>
@@ -73,7 +95,7 @@
       <span>Dashed: software callback · Solid: configured signal</span>
     </div>
   </header>
-  <main>
+  <main id="connections">
     <div class="canvas">
       <svg id="map" viewBox="-360 0 1840 1150" role="img" aria-labelledby="map-title map-description">
         <title id="map-title">UI processor peripheral connections</title>
@@ -92,10 +114,130 @@
     </div>
     <aside id="details" aria-live="polite" aria-label="Selected peripheral configuration"></aside>
   </main>
+  <section id="pin-reference" aria-label="Grouped pin and DMA reference" hidden>
+    <h2>Pin reference</h2>
+    <p><a href="../docs/pin-reference.md">Markdown reference</a></p>
+    <div id="pin-groups" class="pin-grid"></div>
+  </section>
   <footer>Configuration reference: <a href="../docs/peripherals.md">docs/peripherals.md</a> · No external scripts or libraries</footer>
   <script>
     "use strict";
     const colors = { spi: "#76b5ff", audio: "#c49cff", i2c: "#55d6bb", uart: "#ffbf70", gpio: "#9cadc4", timer: "#f1d56c" };
+    const pinHeaders = ["Role", "Pin", "Mode / AF", "Pull", "GPIO speed / initial level"];
+    const pinGroups = [
+      { name: "I2C1", rows: [
+        ["SCL", "PB6", "AF4 · open-drain", "None", "Very high"],
+        ["SDA", "PB7", "AF4 · open-drain", "None", "Very high"]
+      ] },
+      { name: "SPI1", rows: [
+        ["SCK", "PA5", "AF5 · push-pull", "None", "Very high"],
+        ["MISO", "PA6", "AF5 · push-pull", "None", "Very high"],
+        ["MOSI", "PA7", "AF5 · push-pull", "None", "Very high"]
+      ] },
+      { name: "I2S3 / I2S3ext", rows: [
+        ["LRCLK / WS", "PA15", "AF6 · input", "None", "Low"],
+        ["BCLK / CK", "PC10", "AF6 · input", "None", "Low"],
+        ["DAC data / SD", "PB5", "AF6 · output", "None", "Low"],
+        ["ADC data / ext_SD", "PB4", "AF7 · input", "None", "Low"]
+      ] },
+      { name: "UART1 / USART1 — MGMT", rows: [
+        ["TX", "PA9", "AF7 · push-pull", "None", "Very high"],
+        ["RX", "PA10", "AF7 · push-pull", "None", "Very high"]
+      ] },
+      { name: "UART2 / USART2 — NET", rows: [
+        ["TX", "PA2", "AF7 · push-pull", "None", "Very high"],
+        ["RX", "PA3", "AF7 · push-pull", "Down", "Very high"]
+      ] },
+      { name: "GPIO OUTPUT", rows: [
+        ["Display CS", "PB3", "Push-pull · active low", "None", "Low · initially low"],
+        ["Display DC", "PB8", "Push-pull", "None", "Low · initially low"],
+        ["Display reset", "PB9", "Push-pull · active low", "None", "Low · initially low"],
+        ["Display backlight", "PA8", "Push-pull · active high", "None", "Low · initially low"],
+        ["Keyboard column 1", "PB11", "Push-pull", "None", "Low · initially low"],
+        ["Keyboard column 2", "PB12", "Push-pull", "None", "Low · initially low"],
+        ["Keyboard column 3", "PB13", "Push-pull", "None", "Low · initially low"],
+        ["Keyboard column 4", "PB14", "Push-pull", "None", "Low · initially low"],
+        ["Keyboard column 5", "PC15", "Push-pull", "None", "Low · initially low"],
+        ["UI_READY · NET", "PC2", "Push-pull · TIM4 software callback (proposed)", "None", "Low · initially low"],
+        ["UI_STAT · MGMT", "PC11", "Push-pull", "Down", "Medium · initially low"]
+      ] },
+      { name: "GPIO INPUT", rows: [
+        ["PTT", "PC0", "Input · active high", "Up", "—"],
+        ["AI PTT", "PC1", "Input · active high", "Up", "—"],
+        ["Headset mic/PTT", "PA4", "Input · active low", "None", "—"],
+        ["Plug detect", "PB1", "Input", "None", "—"],
+        ["Volume up", "PB10", "Input · active high", "None", "—"],
+        ["Volume down", "PD2", "Input · active high", "None", "—"],
+        ["BOOT1 · MGMT", "PB2", "Input", "None", "—"],
+        ["NET_READY", "PC3", "EXTI3 · rising edge", "None", "—"],
+        ["Keyboard row 1", "PC4", "Input", "Down", "—"],
+        ["Keyboard row 2", "PC5", "Input", "Down", "—"],
+        ["Keyboard row 3", "PC9", "Input", "Down", "—"],
+        ["Keyboard row 4", "PC12", "Input", "Down", "—"],
+        ["Keyboard row 5", "PC13", "Input", "Down", "—"],
+        ["Keyboard row 6", "PC14", "Input", "Down", "—"],
+        ["Keyboard row 7", "PB15", "Input", "Down", "—"]
+      ] },
+      { name: "TIM3 — RGB LED", rows: [
+        ["Red / CH1", "PC6", "AF2 · push-pull", "None", "Low"],
+        ["Green / CH2", "PC7", "AF2 · push-pull", "None", "Low"],
+        ["Blue / CH3", "PC8", "AF2 · push-pull", "None", "Low"]
+      ] },
+      { name: "HSE / SWD / BOOT", headers: ["Role", "Pin", "Configuration"], rows: [
+        ["HSE", "PH0", "External clock · bypass · 12 MHz"],
+        ["SWDIO", "PA13", "SWD · bidirectional"],
+        ["SWCLK", "PA14", "SWD · input"],
+        ["BOOT0 · MGMT", "BOOT0", "Dedicated boot input"],
+        ["NC", "PH1", "Not configured"]
+      ] },
+      { name: "I2S3 / I2S3ext — DMA1", headers: ["Role", "Pin", "Stream", "Channel", "Direction", "Mode / width / priority"], rows: [
+        ["I2S3 TX", "PB5", "7", "0", "Memory → peripheral", "Circular · 16-bit · high"],
+        ["I2S3ext RX", "PB4", "0", "3", "Peripheral → memory", "Circular · 16-bit · high"]
+      ] },
+      { name: "SPI1 — DMA2", headers: ["Role", "Pin", "Stream", "Channel", "Direction", "Mode / width / priority"], rows: [
+        ["TX", "PA7", "3", "3", "Memory → peripheral", "Normal · 8-bit · low"],
+        ["RX", "PA6", "0", "3", "Peripheral → memory", "Normal · 8-bit · low"]
+      ] },
+      { name: "UART1 / USART1 — DMA2", headers: ["Role", "Pin", "Stream", "Channel", "Direction", "Mode / width / priority"], rows: [
+        ["TX", "PA9", "7", "4", "Memory → peripheral", "Normal · 8-bit · low"],
+        ["RX", "PA10", "5", "4", "Peripheral → memory", "Circular · 8-bit · low"]
+      ] },
+      { name: "UART2 / USART2 — DMA1", headers: ["Role", "Pin", "Stream", "Channel", "Direction", "Mode / width / priority"], rows: [
+        ["TX", "PA2", "6", "4", "Memory → peripheral", "Normal · 8-bit · very high"],
+        ["RX", "PA3", "5", "4", "Peripheral → memory", "Circular · 8-bit · very high"]
+      ] }
+    ];
+    const pinEntries = pinGroups.map(group => {
+      const card = document.createElement("section"); card.className = "pin-group";
+      card.setAttribute("aria-label", group.name);
+      const heading = document.createElement("h3"); heading.textContent = group.name;
+      card.append(heading);
+      const rows = [];
+      if (group.rows.length) {
+        const wrap = document.createElement("div"); wrap.className = "pin-table-wrap";
+        const table = document.createElement("table");
+        const head = document.createElement("thead");
+        const headerRow = document.createElement("tr");
+        (group.headers || pinHeaders).forEach(title => {
+          const cell = document.createElement("th"); cell.scope = "col"; cell.textContent = title; headerRow.append(cell);
+        });
+        head.append(headerRow);
+        const body = document.createElement("tbody");
+        group.rows.forEach(values => {
+          const row = document.createElement("tr");
+          values.forEach(value => {
+            const cell = document.createElement("td"); cell.textContent = value; row.append(cell);
+          });
+          rows.push({ node: row, text: values.join(" ").toLowerCase() });
+          body.append(row);
+        });
+        table.append(head, body); wrap.append(table); card.append(wrap);
+      } else {
+        const status = document.createElement("p"); status.textContent = group.status; card.append(status);
+      }
+      document.querySelector("#pin-groups").append(card);
+      return { card, rows, text: `${group.name} ${group.status || ""}`.toLowerCase() };
+    });
     const devices = [
       { id: "clock", name: "External clock", group: "gpio", tag: "HSE / BYPASS", x: 20, y: 40,
         lines: ["HSE · PH0 · 12 MHz · bypass", "PLL: /M 6 · ×N 168 · /P 2 · /Q 7", "System clock mux: PLLCLK"],
@@ -316,14 +458,43 @@
       aside.append(badge, title, list, sources);
     }
     const search = document.querySelector("#search");
+    let view = "connections";
     function filter() {
       const query = search.value.toLowerCase().trim();
+      if (view === "pins") {
+        let count = 0;
+        pinEntries.forEach(entry => {
+          const groupMatches = entry.text.includes(query);
+          let visible = 0;
+          entry.rows.forEach(row => {
+            row.node.hidden = !groupMatches && !row.text.includes(query);
+            if (!row.node.hidden) ++visible;
+          });
+          entry.card.hidden = entry.rows.length ? visible === 0 : !groupMatches;
+          if (!entry.card.hidden) ++count;
+        });
+        document.querySelector("#matches").textContent = query ? `${count} matching groups` : "";
+        return;
+      }
       const matching = devices.filter(device => JSON.stringify(device).toLowerCase().includes(query));
       const ids = new Set(matching.map(device => device.id));
       document.querySelectorAll("[data-device]").forEach(node => node.classList.toggle("dim", !ids.has(node.dataset.device) && !ids.has(node.getAttribute("data-target"))));
       document.querySelector("#matches").textContent = query ? `${matching.length} matching devices` : "";
       if (query && matching.length === 1) select(matching[0].id);
     }
+    function showView(next) {
+      view = next;
+      const pins = next === "pins";
+      document.querySelector("#connections").hidden = pins;
+      document.querySelector("#pin-reference").hidden = !pins;
+      document.querySelector("#zoom-controls").hidden = pins;
+      document.querySelector("#connection-legend").hidden = pins;
+      document.querySelector("#view-connections").setAttribute("aria-pressed", String(!pins));
+      document.querySelector("#view-pins").setAttribute("aria-pressed", String(pins));
+      filter();
+    }
+    document.querySelector("#view-connections").addEventListener("click", () => showView("connections"));
+    document.querySelector("#view-pins").addEventListener("click", () => showView("pins"));
     search.addEventListener("input", filter);
     const defaultZoom = .8;
     let zoom = defaultZoom;
