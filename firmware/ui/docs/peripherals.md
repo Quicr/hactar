@@ -1,5 +1,3 @@
-# UI processor: peripheral connections and configuration
-
 ## Connection overview
 
 ```text
@@ -12,8 +10,9 @@
  NET MCU            <--------> USART2 + UI_READY/NET_READY GPIO
  Keyboard matrix    <--------> 5 column outputs + 7 row inputs
  PTT/volume/headset ---------> GPIO inputs
- RGB LED            <--------- PC6/PC7/PC8 (TIM3 alternate functions configured)
- External clock     ---------> PH0 / HSE input, 12 MHz assumed
+ RGB LED            <--------- TIM3 CH1/CH2/CH3, PC6/PC7/PC8
+ UI_READY           <--------- TIM4 callback, PC2 GPIO
+ External clock     ---------> PH0 / HSE input, 12 MHz
  SWD debugger       <--------> PA13/PA14 + reset
 ```
 
@@ -34,7 +33,7 @@
 | PLLI2S ×N (`RCC_PLLI2SCFGR.PLLI2SN`) | 50 | `50` |
 | PLLI2S /R (`RCC_PLLI2SCFGR.PLLI2SR`) | 2 | `2` |
 
-| Clock / label | Equation | Current values / result |
+| Clock / label | Equation | Values / result |
 | --- | --- | --- |
 | HSE input | External clock | **12 MHz**, bypass mode, PH0 (`MCLK` label) |
 | PLL input | `HSE / PLLM` | `12 MHz / 6` = **2 MHz** |
@@ -61,15 +60,15 @@ APB2: prescaler = 2 → TIMxCLK = 2 × (168 MHz / 2) = 168 MHz
 
 ## 2. Display: ILI9341 on SPI1
 
-| Signal | UI pin | Direction | Configuration |
-| --- | --- | --- | --- |
-| SCK | PA5 | Output | SPI1 AF5 |
-| MOSI | PA7 | Output | SPI1 AF5 |
-| MISO | PA6 | Input | SPI1 AF5 |
-| Chip select | PB3 (`DISP_CS`) | Output | GPIO, active low, software controlled |
-| Data/command | PB8 (`DISP_DC`) | Output | GPIO, low = command, high = data |
-| Reset | PB9 (`DISP_RST`) | Output | GPIO, active low |
-| Backlight | PA8 (`DISP_BL`) | Output | GPIO, active high, PWM disabled |
+| Role | Pin / configuration |
+| --- | --- |
+| SCK | PA5 - AF5 |
+| MOSI | PA7 - AF5 |
+| MISO | PA6 - AF5 |
+| CS | PB3 - GPIO, active low |
+| DC | PB8 - GPIO |
+| Reset | PB9 - GPIO, active low |
+| Backlight | PA8 - GPIO, active high |
 
 - Peripheral: **SPI1** on APB2.
 - Mode: **master** (`SPI_MODE_MASTER`).
@@ -114,13 +113,15 @@ APB2: prescaler = 2 → TIMxCLK = 2 × (168 MHz / 2) = 168 MHz
 - Transfers: **blocking HAL transmit/receive**.
 - DMA: **not configured**.
 
-| Device | 7-bit address | HAL address argument | Firmware use |
-| --- | --- | --- | --- |
-| ES8311 | `0x18` | `0x30` (`0x18 << 1`) | Register configuration, ADC/DAC volume, reset and clock setup |
-| M24C02 EEPROM | `0x50` | `0xA0` (`0x50 << 1`) | 256-byte configuration storage; version at offset 0, 16-byte SFrame key at offset 16 |
+| Device | 7-bit address | HAL address |
+| --- | --- | --- |
+| ES8311 | `0x18` | `0x30` (`0x18 << 1`) |
+| M24C02 EEPROM | `0x50` | `0xA0` (`0x50 << 1`) |
 
+- EEPROM capacity: **256 bytes**.
 - EEPROM driver page size: **16 bytes**.
 - EEPROM driver write delay: **10 ms**.
+- Version offset: **0**; SFrame key offset: **16**, key length: **16 bytes**.
 
 ## 4. Audio: ES8311 on I2S3 / I2S3ext
 
@@ -144,9 +145,7 @@ APB2: prescaler = 2 → TIMxCLK = 2 × (168 MHz / 2) = 168 MHz
 - GPIO: **alternate-function push-pull, no pull, low GPIO speed**.
 - TX/RX DMA: **circular, 16-bit alignment, high DMA priority**.
 
-- TX/RX buffers, each: **640 words / 1,280 bytes**.
-- Half-buffer size: **320 words / 640 bytes**.
-- Nominal half-buffer duration: `320 / (8000 × 2)` = **20 ms**.
+- Audio interval: **20 ms**.
 
 ### ES8311 register settings
 
@@ -161,37 +160,52 @@ APB2: prescaler = 2 → TIMxCLK = 2 × (168 MHz / 2) = 168 MHz
 | `0x07:0x08` | `0x05DB` | LRCLK divider = 1499, giving /1500 |
 | `0x09`, `0x0A` | `0x11`, `0x11` | 32-bit codec word-length fields, serial format field = 1 |
 
-- MCLK: **12 MHz
+- MCLK: **12 MHz**.
 - Calculated internal clock: `12 MHz / 5 × 8` = **19.2 MHz**.
 - Calculated LRCLK: `12 MHz / (1499 + 1)` = **8 kHz**.
 - Calculated running BCLK: `12 MHz / 22` = **545.455 kHz**; stop control **enabled**.
 - STM32 slot-rate requirement: `8 kHz × 2 × 32` = **512 kHz**.
 - Word-width settings: STM32 **16-bit on 32 bit frames**, ES8311 **32-bit**.
 
-## 5. UART links to MGMT and NET
+## 5. Management MCU
 
-| Setting | MGMT link | NET link |
-| --- | --- | --- |
-| UI peripheral / handle | USART1 / `huart1` | USART2 / `huart2` |
-| TX pin (UI → peer RX) | PA9, AF7 | PA2, AF7 |
-| RX pin (peer TX → UI) | PA10, AF7, no pull | PA3, AF7, pull-down |
-| Baud | **1,000,000** | **460,800** |
-| Wire format | **8E1** | **8N1** |
-| HAL word-length setting | 9 bits including parity: 8 data + even parity | 8 data, no parity |
-| Other settings | TX/RX enabled, 16× oversampling, no RTS/CTS | TX/RX enabled, 16× oversampling, no RTS/CTS |
-| RX / TX buffers | 1,024 / 1,024 bytes | 2,048 / 2,048 bytes |
-| Receive method | Circular receive-to-idle DMA | Circular receive-to-idle DMA |
-| Transmit method | Normal-mode DMA | Normal-mode DMA |
+- Peripheral: **USART1**, APB2.
+- Baud: **1,000,000**.
+- Format: **8E1**.
+- Mode: **TX + RX**.
+- Oversampling: **16×**.
+- Flow control: **none**.
+- TX DMA: **DMA2 stream 7, channel 4**, normal, byte.
+- RX DMA: **DMA2 stream 5, channel 4**, circular, receive-to-idle, byte.
+- Traffic: **control, logs**.
 
-### Management MCU control pins
+| Role | Pin / configuration |
+| --- | --- |
+| TX | PA9 - AF7, no pull |
+| RX | PA10 - AF7, no pull |
+| UI_STAT | PC11 - output push-pull, pull-down, initially low |
+| BOOT0 | Dedicated BOOT0 pin - input from MGMT |
+| BOOT1 | PB2 - input from MGMT, no pull |
 
-| Signal | UI pin | Configuration |
-| --- | --- | --- |
-| UI_STAT | PC11 | Output to MGMT, push-pull, pull-down, initially low |
-| BOOT0 | Dedicated BOOT0 pin | Input from MGMT |
-| BOOT1 (`UI_BOOT1`) | PB2 | Input from MGMT, no pull |
+## 6. Network MCU
 
-## 6. Keyboard, buttons, and sideband GPIO
+- Peripheral: **USART2**, APB1.
+- Baud: **460,800**.
+- Format: **8N1**.
+- Mode: **TX + RX**.
+- Oversampling: **16×**.
+- Flow control: **none**.
+- TX DMA: **DMA1 stream 6, channel 4**, normal, byte.
+- RX DMA: **DMA1 stream 5, channel 4**, circular, receive-to-idle, byte.
+
+| Role | Pin / configuration |
+| --- | --- |
+| TX | PA2 - AF7, no pull |
+| RX | PA3 - AF7, pull-down |
+| UI_READY | PC2 - output push-pull, no pull, initially low; TIM4 callback, 200 µs |
+| NET_READY | PC3 - rising-edge EXTI input, no pull; EXTI3 NVIC/handler not configured |
+
+## 7. Keyboard, buttons, and headset
 
 ### Keyboard matrix
 
@@ -200,28 +214,36 @@ APB2: prescaler = 2 → TIMxCLK = 2 × (168 MHz / 2) = 168 MHz
 | Signal group | Pins, in index order | Configuration |
 | --- | --- | --- |
 | Columns 1–5 | PB11, PB12, PB13, PB14, PC15 | Push-pull outputs, no pull; initially low |
-| Rows 1–7 | PC4, PC5, PC9, PC12, PC13, PC14, PB15 | Inputs- internal pull-downs |
+| Rows 1–7 | PC4, PC5, PC9, PC12, PC13, PC14, PB15 | Inputs, internal pull-downs |
 
 - Scan timer: **TIM6, 20 ms / 50 Hz**.
 - Debounce: **200 ms**.
 - Repeat interval: **300 ms**.
 
-### Discrete inputs and control lines
+### PTT buttons
 
 | Signal | Pin | Firmware configuration / use |
 | --- | --- | --- |
 | PTT button | PC0 | Input, pull-up; `Button` configured active high, zero debounce |
 | AI PTT button | PC1 | Input, pull-up; `Button` configured active high, zero debounce |
-| Headset mic/PTT IO | PA4 | Digital input, no pull; active low, zero debounce |
+
+### Volume buttons
+
+| Role | Pin | Configuration |
+| --- | --- | --- |
 | Volume up | PB10 | Input, no pull; active high, 20 ms debounce, 100 ms repeat |
 | Volume down | PD2 | Input, no pull; active high, 20 ms debounce, 100 ms repeat |
+
+### Headset
+
+| Role | Pin | Configuration |
+| --- | --- | --- |
+| Mic/PTT IO | PA4 | Digital input, no pull; active low, zero debounce |
 | Plug detect | PB1 | Input, no pull; unused by application |
-| UI_READY | PC2 | Push-pull output, no pull, initially low; raised in audio callback, lowered by TIM3 |
-| NET_READY | PC3 | Rising-edge EXTI input, no pull; EXTI3 NVIC/handler not configured |
 
 - Button polling timer: **TIM2, 1.01 ms / 990.1 Hz**.
 
-### RGB LED
+## 8. RGB LED
 
 | Color | Pin | Timer channel |
 | --- | --- | --- |
@@ -231,13 +253,13 @@ APB2: prescaler = 2 → TIMxCLK = 2 × (168 MHz / 2) = 168 MHz
 
 - GPIO: **AF2/TIM3, push-pull, no pull, low GPIO speed**.
 - PWM mode: **PWM1**, polarity **high**, pulse **0**, fast mode **disabled**.
-- Timer update rate: **5 kHz**; one-pulse mode **single**.
+- Timer update rate: **5 kHz**; one-pulse mode **disabled** (proposed).
 
-## 7. Timer assignments
+## 9. Timer assignments — proposed
 
-- Initialized timers: **TIM2–TIM6, APB1**.
+- Timers: **TIM2–TIM6, APB1**.
 - Counter mode: **up**.
-- Clock division: **DIV1**.
+- TIM2–TIM5 clock division: **DIV1**.
 - Auto-reload preload: **disabled**.
 - Prescaler register: **TIMx_PSC**; auto-reload register: **TIMx_ARR**.
 
@@ -252,13 +274,17 @@ Update period   = (PSC + 1) × (ARR + 1) / TIMxCLK
 | Timer / bus | Counter clock equation | Update period equation / result | Use |
 | --- | --- | --- | --- |
 | TIM2 / APB1 | `84 MHz / (839 + 1)` = **100 kHz** | `(100 + 1) / 100 kHz` = **1.01 ms**, 990.1 Hz | Button polling; startup enabled |
-| TIM3 / APB1 | `84 MHz / (83 + 1)` = **1 MHz** | `(199 + 1) / 1 MHz` = **200 µs**, 5 kHz | UI_READY one-shot; RGB PWM configuration |
-| TIM4 / APB1 | `84 MHz / (8399 + 1)` = **10 kHz** | `(4999 + 1) / 10 kHz` = **500 ms**, 2 Hz | PTT tail; not started |
+| TIM3 / APB1 | `84 MHz / (83 + 1)` = **1 MHz** | `(199 + 1) / 1 MHz` = **200 µs**, 5 kHz | RGB LED only, CH1/CH2/CH3 |
+| TIM4 / APB1 | `84 MHz / (83 + 1)` = **1 MHz** | `(199 + 1) / 1 MHz` = **200 µs**, 5 kHz | UI_READY one-shot, audio triggered |
 | TIM5 / APB1 | `84 MHz / (8399 + 1)` = **10 kHz** | `(4999 + 1) / 10 kHz` = **500 ms**, 2 Hz | AI PTT tail; release triggered |
 | TIM6 / APB1 | `84 MHz / (16799 + 1)` = **5 kHz** | `(99 + 1) / 5 kHz` = **20 ms**, 50 Hz | Keyboard scan; startup enabled |
 
+- TIM4: **OPM = 1**; callback clears **PC2**.
+- TIM5: **AI PTT state only**; no RGB LED callback.
+- Software associations: **TIM2 → buttons**, **TIM4 → UI_READY**, **TIM5 → AI PTT**, **TIM6 → keyboard**.
+- Timer-channel pins: **TIM3_CH1/CH2/CH3 → PC6/PC7/PC8, AF2**.
 
-## 8. DMA and interrupt mapping
+## 10. DMA and interrupt mapping
 
 | Transfer | DMA controller / stream / channel | Mode | Data alignment | DMA priority | DMA IRQ priority |
 | --- | --- | --- | --- | --- | ---: |
@@ -281,7 +307,7 @@ Update period   = (PSC + 1) × (ARR + 1) / TIMxCLK
 Source: [`stm32f4xx_hal_msp.c`](../Core/Src/stm32f4xx_hal_msp.c),
 [`MX_DMA_Init()`](../Core/Src/main.c), [`stm32f4xx_it.c`](../Core/Src/stm32f4xx_it.c).
 
-## 9. Internal peripherals, battery reporting, and debug
+## 11. Internal peripherals and debug
 
 - CRC: **initialized**, internal, cryptographic integration enabled.
 - RNG: **initialized**, internal, **48 MHz** clock.
@@ -289,17 +315,4 @@ Source: [`stm32f4xx_hal_msp.c`](../Core/Src/stm32f4xx_hal_msp.c),
 - Battery/USB status source: **MGMT USART1 messages**.
 - SWDIO: **PA13**.
 - SWCLK: **PA14**.
-- Debug clock speed: **unknown**.
 - PH1: **NC**.
-
-## Unverified hardware configuration
-
-- Installed board revision / connector pinouts / peer GPIO mappings: **unknown**.
-- Clock source / tolerance / measured MCLK: **unknown**.
-- Measured audio slot timing / framing: **unknown**.
-- I2C pull-up resistance / bus capacitance: **unknown**.
-- Physical EEPROM page size / write-cycle time: **unverified**.
-- Analog audio routing / gain components: **unknown**.
-- Switch idle levels / effective LED output: **unverified**.
-- Measured panel scan rate / UI refresh rate: **unknown**.
-- NRST board routing: **unverified**.
