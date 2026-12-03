@@ -153,7 +153,8 @@ for rc_file in "${shell_files[@]}"; do
     if ! "$dry_run"; then
         shell_tmp=$(mktemp "${rc_file}.hactar.XXXXXX")
         HACTAR_CARGO_LINE="$cargo_line" HACTAR_ESP_LINE="$esp_line" HACTAR_ALIAS_LINE="$alias_line" \
-            awk '$0 != ENVIRON["HACTAR_CARGO_LINE"] && $0 != ENVIRON["HACTAR_ESP_LINE"] && $0 != ENVIRON["HACTAR_ALIAS_LINE"] && $0 !~ /^export LIBCLANG_PATH=.* # Hactar quick-start$/' \
+            HACTAR_NATIVE_PATTERN="$native_macos_pattern" \
+            awk '$0 != ENVIRON["HACTAR_CARGO_LINE"] && $0 != ENVIRON["HACTAR_ESP_LINE"] && $0 != ENVIRON["HACTAR_ALIAS_LINE"] && $0 !~ ENVIRON["HACTAR_NATIVE_PATTERN"]' \
                 "$rc_file" > "$shell_tmp"
         cp "$shell_tmp" "$rc_file"
         rm -f -- "$shell_tmp"

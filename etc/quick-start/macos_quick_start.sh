@@ -28,6 +28,16 @@ native_libclang_dir="$(dirname "$native_clang")/../lib"
 [[ -f "$native_libclang_dir/libclang.dylib" ]] || \
     die "Apple's selected toolchain is missing $native_libclang_dir/libclang.dylib; check xcode-select -p and your Xcode/Command Line Tools installation"
 export LIBCLANG_PATH="$native_libclang_dir"
+export COREAUDIO_SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)"
+for header in AudioUnit/AudioUnit CoreAudio/CoreAudio; do
+    [[ -f "$COREAUDIO_SDK_PATH/System/Library/Frameworks/${header%/*}.framework/Headers/${header##*/}.h" ]] || \
+        die "Apple's selected macOS SDK is missing $header.h under $COREAUDIO_SDK_PATH; check xcode-select -p and your Xcode/Command Line Tools installation"
+done
+# Bindgen otherwise assumes libclang's default target matches the Rust host;
+# a cross-compilation environment can violate that assumption. Target-qualified
+# variables select the native SDK/architecture without changing ESP32 flags.
+export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_darwin="--target=arm64-apple-darwin -isysroot \"$COREAUDIO_SDK_PATH\""
+export BINDGEN_EXTRA_CLANG_ARGS_x86_64_apple_darwin="--target=x86_64-apple-darwin -isysroot \"$COREAUDIO_SDK_PATH\""
 # Use a Python version supported by this ESP-IDF release rather than Homebrew's latest.
 python_prefix=$(brew --prefix python@3.12)
 export PATH="$python_prefix/libexec/bin:$PATH"

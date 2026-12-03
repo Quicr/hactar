@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -25,6 +26,9 @@ with open(os.environ['MOCK_LOG'], 'a') as log:
     log.write(json.dumps([command] + args) + '\n')
     if command == 'cargo':
         log.write(json.dumps(['cargo-libclang', os.environ.get('LIBCLANG_PATH')]) + '\n')
+        log.write(json.dumps(['cargo-native-sdk', os.environ.get('COREAUDIO_SDK_PATH'),
+                             os.environ.get('BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_darwin'),
+                             os.environ.get('BINDGEN_EXTRA_CLANG_ARGS_x86_64_apple_darwin')]) + '\n')
 if os.environ.get('FAIL_COMMAND') == command:
     sys.exit(23)
 if command == 'uname':
@@ -66,6 +70,8 @@ elif command == 'brew' and args[0] == '--prefix':
     print('/mock/python')
 elif command == 'xcrun' and args == ['--find', 'clang']:
     print(os.environ['MOCK_CLANG_PATH'])
+elif command == 'xcrun' and args == ['--sdk', 'macosx', '--show-sdk-path']:
+    print(os.environ['MOCK_MACOS_SDK_PATH'])
 elif command == 'id':
     print('testuser dialout plugdev' if args == ['-nG'] else 'testuser')
 '''
@@ -84,6 +90,11 @@ class UninstallTests(unittest.TestCase):
         self.libclang = self.clang.parent.parent / 'lib/libclang.dylib'
         self.libclang.parent.mkdir()
         self.libclang.touch()
+        self.macos_sdk = self.base / "MacOSX SDK with 'quotes'.sdk"
+        for framework in ('AudioUnit', 'CoreAudio'):
+            header = self.macos_sdk / f'System/Library/Frameworks/{framework}.framework/Headers/{framework}.h'
+            header.parent.mkdir(parents=True)
+            header.touch()
         self.home = self.base / "home with 'quotes'"
         self.home.mkdir()
         self.sdk = self.home / 'esp-idf'
@@ -116,6 +127,7 @@ class UninstallTests(unittest.TestCase):
                         RUSTUP_HOME=str(self.rustup), IDF_TOOLS_PATH=str(self.tools),
                         PATH=f'{self.bin}:/usr/bin:/bin', MOCK_LOG=str(self.log),
                         MOCK_CLANG_PATH=str(self.clang),
+                        MOCK_MACOS_SDK_PATH=str(self.macos_sdk),
                         NO_COLOR='1')
         self.env.pop('ZDOTDIR', None)
         # Generate exactly the same shell entries as the real installer.
@@ -272,6 +284,13 @@ class UninstallTests(unittest.TestCase):
         self.assertIn('export LIBCLANG_PATH="$(dirname "$(xcrun --find clang)")/../lib" # Hactar quick-start',
                       profile.read_text())
         self.assertIn(['cargo-libclang', str(self.clang.parent / '../lib')], self.commands())
+        native_sdk_env = next(command for command in self.commands()
+                              if command[0] == 'cargo-native-sdk')
+        self.assertEqual(native_sdk_env[1], str(self.macos_sdk))
+        self.assertEqual(shlex.split(native_sdk_env[2]),
+                         ['--target=arm64-apple-darwin', '-isysroot', str(self.macos_sdk)])
+        self.assertEqual(shlex.split(native_sdk_env[3]),
+                         ['--target=x86_64-apple-darwin', '-isysroot', str(self.macos_sdk)])
         self.assertFalse(any(command[0] == 'brew' and 'llvm' in command
                              for command in self.commands()))
         self.assertIn('alias idf-get=', (self.home / '.bash_profile').read_text())
@@ -280,6 +299,8 @@ class UninstallTests(unittest.TestCase):
         self.run_uninstall('-y', extra_env={'MOCK_OS': 'Darwin', 'ZDOTDIR': str(zdotdir)})
         self.assertNotIn('idf-get', profile.read_text())
         self.assertNotIn('LIBCLANG_PATH', profile.read_text())
+        self.assertNotIn('COREAUDIO_SDK_PATH', profile.read_text())
+        self.assertNotIn('BINDGEN_EXTRA_CLANG_ARGS', profile.read_text())
 
     def test_macos_reports_missing_native_libclang_before_building_rust_tools(self):
         self.libclang.unlink()
@@ -306,6 +327,16 @@ class UninstallTests(unittest.TestCase):
         self.assertFalse(any(command[0] == 'brew' and 'llvm' in command
                              for command in self.commands()))
 
+    def test_macos_reports_missing_audio_sdk_headers(self):
+        header = self.macos_sdk / 'System/Library/Frameworks/AudioUnit.framework/Headers/AudioUnit.h'
+        header.unlink()
+        result = subprocess.run(['bash', str(QUICK_START / 'macos_quick_start.sh'), '-y'],
+                                env=dict(self.env, MOCK_OS='Darwin'), cwd=self.base,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Apple's selected macOS SDK is missing AudioUnit/AudioUnit.h", result.stderr)
+        self.assertFalse(any(command[0] == 'cargo' for command in self.commands()))
+
     def test_native_libclang_setting_replaces_legacy_generated_line(self):
         profile = self.home / '.zshrc'
         profile.write_text('export LIBCLANG_PATH=/personal/library\n'
@@ -321,7 +352,7 @@ class UninstallTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             content = profile.read_text()
             self.assertNotIn('brew --prefix llvm', content)
-            self.assertEqual(content.count('# Hactar quick-start'), 1)
+            self.assertEqual(content.count('# Hactar quick-start'), 4)
             if attempt:
                 self.assertEqual(content, previous)
             previous = content
@@ -345,9 +376,17 @@ class UninstallTests(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 result = subprocess.run([zsh, '-i', '-c', 'idf-get; test "$IDF_ACTIVATED" = yes && '
-                                         'test "$LIBCLANG_PATH" = "$(dirname "$MOCK_CLANG_PATH")/../lib"'],
+                                         'test "$LIBCLANG_PATH" = "$(dirname "$MOCK_CLANG_PATH")/../lib" && '
+                                         'test "$COREAUDIO_SDK_PATH" = "$MOCK_MACOS_SDK_PATH" && '
+                                         'print -r -- "$BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_darwin" && '
+                                         'print -r -- "$BINDGEN_EXTRA_CLANG_ARGS_x86_64_apple_darwin"'],
                                         env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                flags = result.stdout.splitlines()
+                self.assertEqual(shlex.split(flags[-2]),
+                                 ['--target=arm64-apple-darwin', '-isysroot', str(self.macos_sdk)])
+                self.assertEqual(shlex.split(flags[-1]),
+                                 ['--target=x86_64-apple-darwin', '-isysroot', str(self.macos_sdk)])
 
     def test_help_and_bad_options(self):
         self.assertIn('--dry-run', self.run_uninstall('--help').stdout)
