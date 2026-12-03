@@ -6,6 +6,7 @@ Run with: python3 -m unittest discover -s etc/quick-start/tests -v
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -22,6 +23,8 @@ command = Path(sys.argv[0]).name
 args = sys.argv[1:]
 with open(os.environ['MOCK_LOG'], 'a') as log:
     log.write(json.dumps([command] + args) + '\n')
+    if command == 'cargo':
+        log.write(json.dumps(['cargo-libclang', os.environ.get('LIBCLANG_PATH')]) + '\n')
 if os.environ.get('FAIL_COMMAND') == command:
     sys.exit(23)
 if command == 'uname':
@@ -61,6 +64,8 @@ elif command == 'brew' and args[:2] == ['list', '--versions']:
     print(args[-1], '1.0')
 elif command == 'brew' and args[0] == '--prefix':
     print('/mock/python')
+elif command == 'xcrun' and args == ['--find', 'clang']:
+    print(os.environ['MOCK_CLANG_PATH'])
 elif command == 'id':
     print('testuser dialout plugdev' if args == ['-nG'] else 'testuser')
 '''
@@ -72,6 +77,13 @@ class UninstallTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="hactar uninstall ")
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)
+        self.clang = (self.base / 'Xcode With Spaces.app/Contents/Developer/Toolchains/'
+                      'XcodeDefault.xctoolchain/usr/bin/clang')
+        self.clang.parent.mkdir(parents=True)
+        self.clang.touch()
+        self.libclang = self.clang.parent.parent / 'lib/libclang.dylib'
+        self.libclang.parent.mkdir()
+        self.libclang.touch()
         self.home = self.base / "home with 'quotes'"
         self.home.mkdir()
         self.sdk = self.home / 'esp-idf'
@@ -98,12 +110,14 @@ class UninstallTests(unittest.TestCase):
         mock.write_text(MOCK)
         mock.chmod(0o755)
         for command in ('uname', 'git', 'rustup', 'cargo', 'espup', 'sudo',
-                        'dpkg-query', 'brew', 'id', 'apt-get', 'xcode-select', 'arm-none-eabi-gdb'):
+                        'dpkg-query', 'brew', 'id', 'apt-get', 'xcode-select', 'xcrun', 'arm-none-eabi-gdb'):
             (self.bin / command).symlink_to(mock)
         self.env = dict(os.environ, HOME=str(self.home), CARGO_HOME=str(self.cargo),
                         RUSTUP_HOME=str(self.rustup), IDF_TOOLS_PATH=str(self.tools),
                         PATH=f'{self.bin}:/usr/bin:/bin', MOCK_LOG=str(self.log),
+                        MOCK_CLANG_PATH=str(self.clang),
                         NO_COLOR='1')
+        self.env.pop('ZDOTDIR', None)
         # Generate exactly the same shell entries as the real installer.
         subprocess.run(
             ['bash', '-c', 'source "$1/common.sh"; esp_path="$HOME/esp-idf"; '
@@ -245,6 +259,95 @@ class UninstallTests(unittest.TestCase):
                         self.assertFalse(self.sdk.exists())
                         self.assertFalse(self.tools.exists())
                         self.assertNotIn('idf-get', profile.read_text())
+
+    def test_macos_configures_zdotdir_even_with_bash_login_shell(self):
+        self.run_uninstall('--all', '-y', extra_env={'MOCK_OS': 'Darwin'})
+        zdotdir = self.home / '.config/zsh config'
+        env = dict(self.env, MOCK_OS='Darwin', SHELL='/bin/bash', ZDOTDIR=str(zdotdir))
+        result = subprocess.run(['bash', str(QUICK_START / 'macos_quick_start.sh'), '-y'],
+                                env=env, cwd=self.base, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        profile = zdotdir / '.zshrc'
+        self.assertEqual(profile.read_text().count('alias idf-get='), 1)
+        self.assertIn('export LIBCLANG_PATH="$(dirname "$(xcrun --find clang)")/../lib" # Hactar quick-start',
+                      profile.read_text())
+        self.assertIn(['cargo-libclang', str(self.clang.parent / '../lib')], self.commands())
+        self.assertFalse(any(command[0] == 'brew' and 'llvm' in command
+                             for command in self.commands()))
+        self.assertIn('alias idf-get=', (self.home / '.bash_profile').read_text())
+        self.assertFalse((self.home / '.zshrc').exists())
+        self.assertIn('Reload this file in the matching shell: source ', result.stdout)
+        self.run_uninstall('-y', extra_env={'MOCK_OS': 'Darwin', 'ZDOTDIR': str(zdotdir)})
+        self.assertNotIn('idf-get', profile.read_text())
+        self.assertNotIn('LIBCLANG_PATH', profile.read_text())
+
+    def test_macos_reports_missing_native_libclang_before_building_rust_tools(self):
+        self.libclang.unlink()
+        result = subprocess.run(['bash', str(QUICK_START / 'macos_quick_start.sh'), '-y'],
+                                env=dict(self.env, MOCK_OS='Darwin'), cwd=self.base,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Apple's selected toolchain is missing", result.stderr)
+        self.assertFalse(any(command[0] == 'cargo' for command in self.commands()))
+
+    def test_macos_uses_standalone_command_line_tools_libclang(self):
+        self.run_uninstall('--all', '-y', extra_env={'MOCK_OS': 'Darwin'})
+        clang = self.base / 'Library/Developer/CommandLineTools/usr/bin/clang'
+        clang.parent.mkdir(parents=True)
+        clang.touch()
+        library = clang.parent.parent / 'lib/libclang.dylib'
+        library.parent.mkdir()
+        library.touch()
+        env = dict(self.env, MOCK_OS='Darwin', SHELL='/bin/zsh', MOCK_CLANG_PATH=str(clang))
+        result = subprocess.run(['bash', str(QUICK_START / 'macos_quick_start.sh'), '-y'],
+                                env=env, cwd=self.base, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(['cargo-libclang', str(clang.parent / '../lib')], self.commands())
+        self.assertFalse(any(command[0] == 'brew' and 'llvm' in command
+                             for command in self.commands()))
+
+    def test_native_libclang_setting_replaces_legacy_generated_line(self):
+        profile = self.home / '.zshrc'
+        profile.write_text('export LIBCLANG_PATH=/personal/library\n'
+                           'export LIBCLANG_PATH="$(brew --prefix llvm)/lib" # Hactar quick-start\n')
+        previous = None
+        for attempt in range(2):
+            result = subprocess.run(
+                ['bash', '-c', 'source "$1/common.sh"; platform=macos; esp_path="$HOME/esp-idf"; '
+                 'cargo_bin="$CARGO_HOME/bin"; esp_export="$HOME/export-esp.sh"; '
+                 'configure_shell "$2"', '_', str(QUICK_START), str(profile)],
+                env=self.env, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            content = profile.read_text()
+            self.assertNotIn('brew --prefix llvm', content)
+            self.assertEqual(content.count('# Hactar quick-start'), 1)
+            if attempt:
+                self.assertEqual(content, previous)
+            previous = content
+        self.run_uninstall('-y')
+        self.assertEqual(profile.read_text().strip(), 'export LIBCLANG_PATH=/personal/library')
+
+    @unittest.skipUnless(os.environ.get('ZSH_BIN') or shutil.which('zsh'), 'Zsh is required')
+    def test_generated_alias_activates_sdk_in_interactive_zsh(self):
+        zsh = os.environ.get('ZSH_BIN') or shutil.which('zsh')
+        (self.sdk / 'export.sh').write_text('export IDF_ACTIVATED=yes\n')
+        for startup_dir in (self.home, self.home / "zsh config with 'quotes'"):
+            with self.subTest(startup_dir=startup_dir):
+                startup_dir.mkdir(exist_ok=True)
+                env = dict(self.env, ZDOTDIR=str(startup_dir), SHELL='/bin/bash')
+                profile = startup_dir / '.zshrc'
+                result = subprocess.run(
+                    ['bash', '-c', 'source "$1/common.sh"; platform=macos; esp_path="$HOME/esp-idf"; '
+                     'cargo_bin="$CARGO_HOME/bin"; esp_export="$HOME/export-esp.sh"; '
+                     'configure_shell "$2"', '_', str(QUICK_START), str(profile)],
+                    env=env, capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                result = subprocess.run([zsh, '-i', '-c', 'idf-get; test "$IDF_ACTIVATED" = yes && '
+                                         'test "$LIBCLANG_PATH" = "$(dirname "$MOCK_CLANG_PATH")/../lib"'],
+                                        env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_help_and_bad_options(self):
         self.assertIn('--dry-run', self.run_uninstall('--help').stdout)
