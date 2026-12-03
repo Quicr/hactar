@@ -143,13 +143,17 @@ printf -v export_command '. %q' "$esp_path/export.sh"
 printf -v alias_line 'alias idf-get=%q' "$export_command"
 shell_tmp=''
 trap '[[ -z "$shell_tmp" ]] || rm -f -- "$shell_tmp"' EXIT
-for rc_file in "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.zshrc" "$HOME/.zprofile"; do
+shell_files=("$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.zshrc" "$HOME/.zprofile")
+if [[ -n "${ZDOTDIR:-}" && "$ZDOTDIR" != "$HOME" ]]; then
+    shell_files+=("$ZDOTDIR/.zshrc" "$ZDOTDIR/.zprofile")
+fi
+for rc_file in "${shell_files[@]}"; do
     [[ -f "$rc_file" ]] || continue
     info "Remove exact quick-start entries from $rc_file"
     if ! "$dry_run"; then
         shell_tmp=$(mktemp "${rc_file}.hactar.XXXXXX")
         HACTAR_CARGO_LINE="$cargo_line" HACTAR_ESP_LINE="$esp_line" HACTAR_ALIAS_LINE="$alias_line" \
-            awk '$0 != ENVIRON["HACTAR_CARGO_LINE"] && $0 != ENVIRON["HACTAR_ESP_LINE"] && $0 != ENVIRON["HACTAR_ALIAS_LINE"]' \
+            awk '$0 != ENVIRON["HACTAR_CARGO_LINE"] && $0 != ENVIRON["HACTAR_ESP_LINE"] && $0 != ENVIRON["HACTAR_ALIAS_LINE"] && $0 !~ /^export LIBCLANG_PATH=.* # Hactar quick-start$/' \
                 "$rc_file" > "$shell_tmp"
         cp "$shell_tmp" "$rc_file"
         rm -f -- "$shell_tmp"
