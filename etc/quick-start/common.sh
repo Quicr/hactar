@@ -4,6 +4,11 @@
 color_blue='' color_cyan='' color_green='' color_red='' color_reset=''
 # The trailing marker identifies generated settings for upgrades and cleanup.
 native_libclang_line='export LIBCLANG_PATH="$(dirname "$(xcrun --find clang)")/../lib" # Hactar quick-start'
+native_coreaudio_sdk_line='export COREAUDIO_SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)" # Hactar quick-start'
+native_bindgen_arm_line='export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_darwin="--target=arm64-apple-darwin -isysroot \"$COREAUDIO_SDK_PATH\"" # Hactar quick-start'
+native_bindgen_intel_line='export BINDGEN_EXTRA_CLANG_ARGS_x86_64_apple_darwin="--target=x86_64-apple-darwin -isysroot \"$COREAUDIO_SDK_PATH\"" # Hactar quick-start'
+native_macos_lines=("$native_libclang_line" "$native_coreaudio_sdk_line" "$native_bindgen_arm_line" "$native_bindgen_intel_line")
+native_macos_pattern='^export (LIBCLANG_PATH|COREAUDIO_SDK_PATH|BINDGEN_EXTRA_CLANG_ARGS_(aarch64|x86_64)_apple_darwin)=.* # Hactar quick-start$'
 if [[ -z "${NO_COLOR:-}" ]] && { [[ -t 1 ]] || [[ "${FORCE_COLOR:-0}" == 1 ]]; }; then
     color_blue=$'\033[1;34m'
     color_cyan=$'\033[36m'
@@ -139,7 +144,7 @@ append_shell_line() {
 
 configure_shell() {
     local rc_file=$1
-    local export_command alias_line cargo_line esp_line reload_command shell_tmp
+    local export_command alias_line cargo_line esp_line reload_command shell_tmp line
     step "Shell: configuring $rc_file"
     printf -v cargo_line 'export PATH=%q:"$PATH"' "$cargo_bin"
     printf -v esp_line '[ ! -f %q ] || . %q' "$esp_export" "$esp_export"
@@ -150,15 +155,18 @@ configure_shell() {
         # user-defined exports and the current managed setting intact.
         if [[ -f "$rc_file" ]]; then
             shell_tmp=$(mktemp "${rc_file}.hactar.XXXXXX")
-            HACTAR_LIBCLANG_LINE="$native_libclang_line" \
-                awk '$0 !~ /^export LIBCLANG_PATH=.* # Hactar quick-start$/ || $0 == ENVIRON["HACTAR_LIBCLANG_LINE"]' \
+            HACTAR_NATIVE_LINES="$(printf '%s\n' "${native_macos_lines[@]}")" HACTAR_NATIVE_PATTERN="$native_macos_pattern" \
+                awk 'BEGIN { count = split(ENVIRON["HACTAR_NATIVE_LINES"], lines, "\n"); for (i = 1; i <= count; i++) keep[lines[i]] = 1 }
+                     $0 !~ ENVIRON["HACTAR_NATIVE_PATTERN"] || ($0 in keep)' \
                     "$rc_file" > "$shell_tmp"
             cp "$shell_tmp" "$rc_file"
             rm -f -- "$shell_tmp"
         fi
         # Native CTL builds use Apple's active toolchain. Source export-esp.sh
         # explicitly to select Espressif's libclang for Rust NET builds.
-        append_shell_line "$rc_file" "$native_libclang_line"
+        for line in "${native_macos_lines[@]}"; do
+            append_shell_line "$rc_file" "$line"
+        done
     fi
     # Quote both the source path and the alias body, including paths with spaces.
     printf -v export_command '. %q' "$esp_path/export.sh"
