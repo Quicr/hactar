@@ -1,6 +1,6 @@
 # Debugging firmware with GDB
 
-Run the [quick-start installer](../../README.md#quick-start) for your platform
+Run the [quick-start installer](../../quick-start.md) for your platform
 first. It installs:
 
 | Chip | GDB client | Debug server | Connection |
