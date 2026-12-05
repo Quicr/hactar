@@ -1,4 +1,4 @@
-.PHONY: all clean flash flash-mgmt flash-ui flash-net run-ctl FORCE
+.PHONY: all clean flash flash-mgmt flash-ui flash-net run-ctl configure FORCE
 
 CTL_BIN := link/ctl/target/release/ctl
 MGMT_BIN := link/mgmt/target/thumbv6m-none-eabi/release/mgmt.bin
@@ -51,6 +51,41 @@ clean:
 	$(MAKE) -C firmware/ui clean
 	$(MAKE) -C firmware/net clean
 
+# Note- this is simple configure that is not meant to replace fl-identity
+# Optional: make configure WIFI_SSID='My Network' WIFI_PASSWORD='My Password'
+WIFI_SSID ?=
+WIFI_PASSWORD ?=
+
+# Quote for both the shell and the shell-style parser used by --execute.
+configure_quote = '$(subst ','"'"',$(1))'
+configure_wifi = $(if $(strip $(WIFI_SSID)),--execute $(call configure_quote,net wifi add $(call configure_quote,$(WIFI_SSID)) $(call configure_quote,$(WIFI_PASSWORD))))
+
+configure: $(CTL_BIN)
+	@echo "Configuring hactar"
+	@$(CTL_BIN) --drain=true \
+		--execute 'mgmt version set 17' \
+		--execute 'wait 3' \
+		--execute 'ui sframe-key set 7369787465656E2062797465206B6579' \
+		--execute 'wait 1' \
+		--execute "net channel set '{\"audio\": [\"cisco.com\",\"ff68267e-62cf-42c9-83ad-cadbae78fb02\",\"5e83aaee-8c43-462e-ada5-afbb63074fb9\",\"ptt\"], \"chat\": [\"cisco.com\",\"ff68267e-62cf-42c9-83ad-cadbae78fb02\",\"5e83aaee-8c43-462e-ada5-afbb63074fb9\",\"chat\"]}'" \
+		--execute 'wait 1' \
+		--execute "net ai set '{\"audio\":[\"cisco.com\",\"q_ai\",\"9d1a943f-0979-4190-82dc-494a4e0a1d92\",\"responses\"],\"cmd\":[\"cisco.com\",\"q_ai\",\"9d1a943f-0979-4190-82dc-494a4e0a1d92\",\"response_command\"],\"query\":[\"cisco.com\",\"q_ai\",\"9d1a943f-0979-4190-82dc-494a4e0a1d92\",\"questions\"]}'" \
+		--execute 'wait 1' \
+		--execute 'net relay-url set moq://frontline.m10x.org:33435' \
+		--execute 'wait 1' \
+		--execute 'net language set en-US' \
+		--execute 'wait 1' \
+		--execute 'net wifi add "m10x-interference" "goodlife"' \
+		--execute 'wait 1' \
+		$(configure_wifi)
+	@echo "DONE!"
+
+set_version_17: $(CTL_BIN)
+	@echo "Setting hactar to version 17"
+	$(CTL_BIN) --drain=true mgmt version set 17
+
+full_configure: $(CTL_BIN) flash-mgmt set_version_17 flash-ui flash-net configure
+
+
 %:
 	@:
-
