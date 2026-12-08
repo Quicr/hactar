@@ -1,7 +1,9 @@
 # Flash and Configure Hactar Firmware
 
 You are helping the user flash and configure a Hactar device. Run shell commands with the
-Bash tool. If any step fails, diagnose the error and fix it before continuing — do not ask
+Bash tool. If any step fails, **stop and present the user with clearly labelled options**
+rather than autonomously retrying or trying alternative approaches — especially for anything
+that changes state on the board. Only proceed once the user has chosen an option. Do not ask
 the user to run commands themselves unless device interaction (physical USB connection,
 bootloader buttons) is genuinely required.
 
