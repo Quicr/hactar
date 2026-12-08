@@ -1,8 +1,9 @@
 # Build Hactar Firmware
 
 You are helping the user build Hactar firmware. Run shell commands with the Bash tool.
-Report each stage's outcome before moving to the next. If any step fails, diagnose the
-error and fix it before continuing.
+Report each stage's outcome before moving to the next. If any step fails, **stop and present
+the user with clearly labelled options** rather than autonomously retrying or trying alternative
+approaches. Only proceed once the user has chosen an option.
 
 ---
 
@@ -41,8 +42,8 @@ make all
 - `firmware/ui` — C++ firmware for STM32F405 UI chip (CMake)
 - `firmware/net` — C++ firmware for ESP32-S3 network chip (ESP-IDF)
 
-If the build fails, show the last 40 lines of output and diagnose before retrying.
-Common issues:
+If the build fails, show the last 40 lines of output and present the user with clearly labelled
+options (e.g. fix the issue, skip this target, abort). Common issues:
 - `AudioUnit.h not found` or `pointer-size assertion` → `LIBCLANG_PATH`/`COREAUDIO_SDK_PATH`
   not set; source `~/.zshrc` and confirm the Hactar quick-start lines are present.
 - `idf.py` not found or `No module named 'click'` → ESP-IDF not activated; run

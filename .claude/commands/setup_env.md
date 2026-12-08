@@ -2,8 +2,10 @@
 
 You are helping the user set up their development environment for Hactar firmware. Work through
 the stages below in order. Run shell commands with the Bash tool. Report each stage's outcome
-before moving to the next. If any step fails, diagnose the error and fix it before continuing —
-do not ask the user to run commands themselves unless device interaction is genuinely required.
+before moving to the next. If any step fails, **stop and present the user with clearly labelled
+options** rather than autonomously retrying or trying alternative approaches. Only proceed once
+the user has chosen an option. Do not ask the user to run commands themselves unless device
+interaction is genuinely required.
 
 ---
 
