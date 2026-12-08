@@ -4,6 +4,10 @@
 # Optional: make configure wifi_ssid='My Network' wifi_password='My Password'
 wifi_ssid ?=
 wifi_password ?=
+port ?=
+
+# Pass --port only when explicitly set
+ctl_port = $(if $(strip $(port)),--port $(port))
 
 # Quote for both the shell and the shell-style parser used by --execute.
 configure_quote = '$(subst ','"'"',$(1))'
@@ -43,13 +47,13 @@ $(NET_ELF): FORCE
 flash: flash-mgmt flash-ui flash-net
 
 flash-mgmt: $(CTL_BIN) $(MGMT_BIN)
-	$(CTL_BIN) mgmt flash $(MGMT_BIN)
+	$(CTL_BIN) $(ctl_port) mgmt flash $(MGMT_BIN)
 
 flash-ui: $(CTL_BIN) $(UI_BIN)
-	$(CTL_BIN) ui flash $(UI_BIN)
+	$(CTL_BIN) $(ctl_port) ui flash $(UI_BIN)
 
 flash-net: $(CTL_BIN) $(NET_ELF)
-	$(CTL_BIN) net flash --partition-table $(NET_PARTITION) $(NET_ELF)
+	$(CTL_BIN) $(ctl_port) net flash --partition-table $(NET_PARTITION) $(NET_ELF)
 
 run-ctl: $(CTL_BIN)
 	$(CTL_BIN) $(CTL_ARGS)
@@ -63,7 +67,7 @@ clean:
 
 configure: $(CTL_BIN)
 	@echo "Configuring hactar"
-	@$(CTL_BIN) --drain=true \
+	@$(CTL_BIN) $(ctl_port) --drain=true \
 		--execute 'mgmt version set 17' \
 		--execute 'wait 3' \
 		--execute 'ui sframe-key set 7369787465656E2062797465206B6579' \
@@ -75,7 +79,7 @@ configure: $(CTL_BIN)
 
 set_version_17: $(CTL_BIN)
 	@echo "Setting hactar to version 17"
-	$(CTL_BIN) --drain=true mgmt version set 17
+	$(CTL_BIN) $(ctl_port) --drain=true mgmt version set 17
 
 full_configure: $(CTL_BIN)
 	$(MAKE) flash-mgmt
