@@ -123,6 +123,7 @@ extern "C" void app_main(void)
     ui_link_handler.Begin();
 
     wifi.Begin();
+    wifi.Connect("hactar", "goodlife");
 
 #if defined(my_ssid) && defined(my_ssid_pwd)
     wifi.Connect(my_ssid, my_ssid_pwd);
