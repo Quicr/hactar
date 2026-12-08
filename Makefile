@@ -1,7 +1,7 @@
 .PHONY: all clean flash flash-mgmt flash-ui flash-net run-ctl configure set_version_17 full_configure FORCE
 
 # Simple configuration helper; not intended to replace fl-identity.
-# Optional: make configure wifi_ssid='My Network' wifi_password='My Password'
+# Optional: make configure wifi_ssid='My Network' wifi_password='My wifi Password'
 wifi_ssid ?=
 wifi_password ?=
 
