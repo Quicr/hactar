@@ -31,7 +31,7 @@ Then activate and build:
 
 ```bash
 cd "$REPO_ROOT"
-idf-get          # activates ESP-IDF v5.5.3 for this session
+source ~/esp-idf/export.sh   # activates ESP-IDF v5.5.3 for this session (idf-get is a shell alias and won't work in subshells)
 make all
 ```
 
@@ -45,8 +45,8 @@ If the build fails, show the last 40 lines of output and diagnose before retryin
 Common issues:
 - `AudioUnit.h not found` or `pointer-size assertion` → `LIBCLANG_PATH`/`COREAUDIO_SDK_PATH`
   not set; source `~/.zshrc` and confirm the Hactar quick-start lines are present.
-- `idf.py` not found → ESP-IDF not activated; run `idf-get` first. If `idf-get` is not
-  defined, run `/setup_env` to configure the environment.
+- `idf.py` not found or `No module named 'click'` → ESP-IDF not activated; run
+  `source ~/esp-idf/export.sh` first. If `~/esp-idf` is missing, run `/setup_env`.
 - Submodule source files missing → run `git submodule update --init --recursive`.
 - Cargo lock conflicts → run `cargo +stable update` in the failing crate's directory.
 
