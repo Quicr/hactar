@@ -79,6 +79,22 @@ For Link's Rust NET firmware, use a fresh terminal without `idf-get`:
 `link/net/.cargo/config.toml` selects its own ESP-IDF version (currently v5.3.3),
 which its Rust build downloads separately.
 
+## Using Claude Code
+
+If you are using [Claude Code](https://claude.ai/code), three slash commands are
+available that guide you through each stage interactively. Run them from anywhere
+inside the repository:
+
+| Command | What it does |
+|---|---|
+| `/setup_env` | Checks ESP-IDF version, Python 3.12, Rust toolchain, shell config, and submodules. Asks before running the platform quick-start script if anything is missing. |
+| `/build` | Activates ESP-IDF (`idf-get`) and runs `make all` to build all four firmware targets. |
+| `/flash` | Detects the serial port, asks whether to flash only, configure only, or do a full configure, and runs the appropriate `make` target. |
+
+Run them in order for a first-time setup, or individually when you only need part
+of the workflow (e.g. `/build` after the environment is already configured, or
+`/flash` to reflash without rebuilding).
+
 ## Build and flash
 
 Initialize the repository submodules before building:
