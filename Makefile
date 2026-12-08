@@ -67,7 +67,7 @@ clean:
 
 configure: $(CTL_BIN)
 	@echo "Configuring hactar"
-	@$(CTL_BIN) $(ctl_port) --drain=true \
+	@$(CTL_BIN) $(ctl_port) $(if $(strip $(port)),--drain=true) \
 		--execute 'mgmt version set 17' \
 		--execute 'wait 3' \
 		--execute 'ui sframe-key set 7369787465656E2062797465206B6579' \
