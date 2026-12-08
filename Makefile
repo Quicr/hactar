@@ -83,7 +83,6 @@ set_version_17: $(CTL_BIN)
 
 full_configure: $(CTL_BIN)
 	$(MAKE) flash-mgmt
-	$(MAKE) set_version_17
 	$(MAKE) flash-ui
 	$(MAKE) flash-net
 	$(MAKE) configure

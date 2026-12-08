@@ -19,16 +19,26 @@ Set REPO_ROOT to that path.
 
 ## Stage 2 — Detect the serial port
 
+List all USB serial ports on the platform:
+
 ```bash
-# macOS
-ls /dev/cu.usbserial-* /dev/cu.usbmodem* 2>/dev/null
+# macOS — list everything under /dev/cu.* that looks like a serial device
+ls /dev/cu.usb* /dev/cu.wch* /dev/cu.SLAB* 2>/dev/null | sort
 # Linux
-ls /dev/ttyUSB* /dev/ttyACM* 2>/dev/null
+ls /dev/ttyUSB* /dev/ttyACM* 2>/dev/null | sort
 ```
 
-If exactly one port is found, use it. If multiple are found, tell the user and ask which
-to use. Store the result as `SERIAL_PORT`. If none are found, ask the user to connect
-the device and re-run the detection.
+Present the numbered list to the user and ask them to pick one, e.g.:
+
+> Found the following USB serial ports:
+>   1: /dev/cu.usbserial-10
+>   2: /dev/cu.usbmodem14201
+> Which port is the Hactar device? [1-2]
+
+If exactly one port is found, confirm it with the user before proceeding rather than
+silently assuming. If none are found, ask the user to connect the device and re-run.
+
+Store the chosen port as `SERIAL_PORT`.
 
 ---
 
