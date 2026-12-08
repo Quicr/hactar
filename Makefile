@@ -1,4 +1,13 @@
-.PHONY: all clean flash flash-mgmt flash-ui flash-net run-ctl FORCE
+.PHONY: all clean flash flash-mgmt flash-ui flash-net run-ctl configure set_version_17 full_configure FORCE
+
+# Simple configuration helper; not intended to replace fl-identity.
+# Optional: make configure wifi_ssid='My Network' wifi_password='My Password'
+wifi_ssid ?=
+wifi_password ?=
+
+# Quote for both the shell and the shell-style parser used by --execute.
+configure_quote = '$(subst ','"'"',$(1))'
+configure_wifi = $(if $(strip $(wifi_ssid)),--execute $(call configure_quote,net wifi add $(call configure_quote,$(wifi_ssid)) $(call configure_quote,$(wifi_password))))
 
 CTL_BIN := link/ctl/target/release/ctl
 MGMT_BIN := link/mgmt/target/thumbv6m-none-eabi/release/mgmt.bin
@@ -51,6 +60,29 @@ clean:
 	$(MAKE) -C firmware/ui clean
 	$(MAKE) -C firmware/net clean
 
+
+configure: $(CTL_BIN)
+	@echo "Configuring hactar"
+	@$(CTL_BIN) --drain=true \
+		--execute 'mgmt version set 17' \
+		--execute 'wait 3' \
+		--execute 'ui sframe-key set 7369787465656E2062797465206B6579' \
+		--execute "net channel set '{\"audio\": [\"cisco.com\",\"ff68267e-62cf-42c9-83ad-cadbae78fb02\",\"5e83aaee-8c43-462e-ada5-afbb63074fb9\",\"ptt\"], \"chat\": [\"cisco.com\",\"ff68267e-62cf-42c9-83ad-cadbae78fb02\",\"5e83aaee-8c43-462e-ada5-afbb63074fb9\",\"chat\"]}'" \
+		--execute "net ai set '{\"audio\":[\"cisco.com\",\"q_ai\",\"9d1a943f-0979-4190-82dc-494a4e0a1d92\",\"responses\"],\"cmd\":[\"cisco.com\",\"q_ai\",\"9d1a943f-0979-4190-82dc-494a4e0a1d92\",\"response_command\"],\"query\":[\"cisco.com\",\"q_ai\",\"9d1a943f-0979-4190-82dc-494a4e0a1d92\",\"questions\"]}'" \
+		--execute 'net relay-url set moq://frontline.m10x.org:33435' \
+		--execute 'net language set en-US' \
+		$(configure_wifi)
+
+set_version_17: $(CTL_BIN)
+	@echo "Setting hactar to version 17"
+	$(CTL_BIN) --drain=true mgmt version set 17
+
+full_configure: $(CTL_BIN)
+	$(MAKE) flash-mgmt
+	$(MAKE) set_version_17
+	$(MAKE) flash-ui
+	$(MAKE) flash-net
+	$(MAKE) configure
+
 %:
 	@:
-
