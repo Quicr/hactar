@@ -29,6 +29,24 @@ The license for information in this repository is in [LICENSE](https://github.co
 
 ## Quick Start
 
+### With Claude Code (recommended)
+
+If you use [Claude Code](https://claude.ai/code), the `/build_flash` command handles
+everything automatically — environment setup, build, and guided flashing:
+
+```
+/build_flash
+```
+
+The agent will detect your platform (macOS or Ubuntu/Debian), install any missing tools,
+build all firmware, flash all chips, and configure the device (channels, AI, relay URL,
+and WiFi). No manual setup required; it fixes issues as it goes.
+
+> **First time?** Clone the repo and open Claude Code from the repository root. The
+> skill is defined in `.claude/commands/build_flash.md` and is available immediately.
+
+### Manual setup
+
 See the [Quick-start guide](quick-start.md) for development environment setup,
 installer and uninstall options, building and flashing firmware, and debugging with GDB.
 
@@ -541,16 +559,35 @@ cargo install cargo-binutils
 rustup component add llvm-tools
 ```
 
-#### Flash All Chips
+#### Flash and Configure All Chips
 
-The simplest way to set up a Hactar device is to flash all chips at once from the repository root:
+The simplest way to set up a Hactar device from scratch — builds, flashes all chips,
+sets the firmware version, and pushes all device configuration:
 
 ```bash
-# Build everything
 make all
+make full_configure
+```
 
-# Flash all chips (MGMT, UI, NET)
-make flash
+To include WiFi credentials in the same step:
+
+```bash
+make full_configure wifi_ssid='My Network' wifi_password='My Password'
+```
+
+To configure a device that is already flashed (no firmware update):
+
+```bash
+make configure
+make configure wifi_ssid='My Network' wifi_password='My Password'
+```
+
+`configure` sets firmware version, UI sframe key, audio/chat channels, AI endpoints,
+relay URL (`moq://frontline.m10x.org:33435`), and language. WiFi can also be added
+after the fact:
+
+```bash
+link/ctl/target/release/ctl net wifi add 'My Network' 'My Password'
 ```
 
 #### Flash Individual Chips
