@@ -4,6 +4,7 @@
 #include "ring_buffer.hh"
 #include "serial_interface.hh"
 #include "serial_packet.hh"
+
 #include <deque>
 #include <map>
 #include <memory>

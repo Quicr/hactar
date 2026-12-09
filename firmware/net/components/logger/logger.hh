@@ -1,6 +1,7 @@
 #pragma once
 
 #include "esp_log.h"
+
 #include <iomanip>
 #include <sstream>
 #include <string>

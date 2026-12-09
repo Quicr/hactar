@@ -5,6 +5,7 @@
 #include "nvs_flash.h"
 #include "storage.hh"
 #include "stored_value.hh"
+
 #include <cstring>
 #include <mutex>
 #include <string>

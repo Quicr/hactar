@@ -1,4 +1,5 @@
 #include "mgmt_link_handler.hh"
+
 #include "efuse_burner.hh"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
@@ -6,12 +7,14 @@
 #include "net.hh"
 #include "net_mgmt_link.h"
 #include "ui_net_link.hh"
+
 #if HACTAR_LEGACY_LIBQUICR
-#include "picoquic_utils.h"
-#include "spdlog/spdlog.h"
+#include <picoquic_utils.h>
+#include <spdlog/spdlog.h>
 #else
 #include <quicr/log.h>
 #endif
+
 #include <cstdint>
 
 void MgmtLinkHandler::BlasterTask(void* arg)

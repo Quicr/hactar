@@ -2,6 +2,7 @@
 
 #include "array"
 #include "ring_buffer.hh"
+
 #include <stdint.h>
 
 template <typename T>

@@ -70,7 +70,7 @@ Excluded from formatting: `lib/`, `Drivers/`, `Core/`, `net/include/sys`, `net/i
 ### Firmware Structure
 - `firmware/mgmt/src/` - C code: uart_router, chip_control, command_handler
 - `firmware/ui/src/` - C++ code: app_main, screen, keyboard, audio, serial
-- `firmware/net/core/` - C++ code: ESP-IDF components with quicr integration
+- `firmware/net/main/` - C++ code: ESP-IDF components with quicr integration
 
 ### Python Tools
 - `software/hactar-cli/` - Unified CLI for flashing and monitoring

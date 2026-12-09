@@ -1,4 +1,5 @@
 #include "storage.hh"
+
 #include "logger.hh"
 
 Storage::Storage() :
