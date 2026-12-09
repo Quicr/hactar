@@ -10,23 +10,49 @@ MoqContext::MoqContext(Serial& ui_layer, const Runtime& runtime, const Diagnosti
     diagnostics(diagnostics),
     readers(static_cast<uint32_t>(ui_net_link::Channel_Id::Count)),
     writers(static_cast<uint32_t>(ui_net_link::Channel_Id::Count) - 1),
+#if HACTAR_LEGACY_LIBQUICR
+    session(nullptr)
+#else
     callbacks(moq::SessionCallbacks::Create(ui_layer, readers, writers, tracks_mutex)),
     session_mgr(moq::NetLogger::Get())
+#endif
 {
 }
 
 bool MoqContext::Connect(const quicr::ClientConfig& config)
 {
+#if HACTAR_LEGACY_LIBQUICR
+    if (session)
+    {
+        const auto status = session->GetStatus();
+        if (status != moq::Session::Status::kNotConnected
+            && status != moq::Session::Status::kFailedToConnect
+            && status != moq::Session::Status::kInternalError
+            && status != moq::Session::Status::kInvalidParams)
+        {
+            return true;
+        }
+    }
+
+    session = std::make_shared<moq::Session>(config, ui_layer, readers, writers, tracks_mutex);
+    const auto status = session->Connect();
+    return status == moq::Session::Status::kConnecting
+        || status == moq::Session::Status::kPendingServerSetup
+        || status == moq::Session::Status::kReady;
+#else
     auto connect = std::async(std::launch::async, [&] {
         weak_session = session_mgr.Connect(config, callbacks);
         return !weak_session.expired();
     });
     return connect.get();
+#endif
 }
 
 void MoqContext::Disconnect()
 {
+#if !HACTAR_LEGACY_LIBQUICR
     auto session = weak_session.lock();
+#endif
     if (!session)
     {
         return;
@@ -52,7 +78,11 @@ void MoqContext::Disconnect()
     }
 
     session->Disconnect();
+#if HACTAR_LEGACY_LIBQUICR
+    session.reset();
+#else
     weak_session.reset();
+#endif
     gpio_set_level(NET_LED_B, 1);
 }
 
@@ -64,8 +94,13 @@ void MoqContext::Reconnect(const quicr::ClientConfig& config)
 
 bool MoqContext::Connected() const
 {
+#if HACTAR_LEGACY_LIBQUICR
+    using Session = moq::Session;
+#else
+    using Session = quicr::Session;
     auto session = weak_session.lock();
-    return session && session->GetStatus() == quicr::Session::Status::kReady;
+#endif
+    return session && session->GetStatus() == Session::Status::kReady;
 }
 
 void MoqContext::UpdateAITracks(ConfigState& config)
@@ -173,7 +208,15 @@ try
     const auto desired_ftn = moq::MakeFullTrackName(track_namespace, trackname);
 
     std::lock_guard lock(tracks_mutex);
+#if HACTAR_LEGACY_LIBQUICR
+    using Session = moq::Session;
+#else
+    using Session = quicr::Session;
     auto session = weak_session.lock();
+#endif
+    const auto session_ready = [&] {
+        return session && session->GetStatus() == Session::Status::kReady;
+    };
     if (readers[offset] != nullptr)
     {
         const auto existing_ftn = readers[offset]->GetFullTrackName();
@@ -184,7 +227,7 @@ try
             return readers[offset];
         }
         NET_LOG_WARN("Reader on %d already exists with different track, replacing", offset);
-        if (session && session->GetStatus() == quicr::Session::Status::kReady)
+        if (session_ready())
         {
             session->UnsubscribeTrack(readers[offset]);
         }
@@ -196,7 +239,7 @@ try
         std::make_shared<moq::TrackReader>(desired_ftn, ui_layer, codec, runtime, diagnostics);
     readers[offset]->Start();
 
-    if (session && session->GetStatus() == quicr::Session::Status::kReady)
+    if (session_ready())
     {
         session->SubscribeTrack(readers[offset]);
     }
@@ -235,7 +278,15 @@ try
     const auto desired_ftn = moq::MakeFullTrackName(track_namespace, trackname);
 
     std::lock_guard lock(tracks_mutex);
+#if HACTAR_LEGACY_LIBQUICR
+    using Session = moq::Session;
+#else
+    using Session = quicr::Session;
     auto session = weak_session.lock();
+#endif
+    const auto session_ready = [&] {
+        return session && session->GetStatus() == Session::Status::kReady;
+    };
     if (writers[offset] != nullptr)
     {
         const auto existing_ftn = writers[offset]->GetFullTrackName();
@@ -246,7 +297,7 @@ try
             return writers[offset];
         }
         NET_LOG_WARN("Writer on %d already exists with different track, replacing", offset);
-        if (session && session->GetStatus() == quicr::Session::Status::kReady)
+        if (session_ready())
         {
             session->UnpublishTrack(writers[offset]);
         }
@@ -258,7 +309,7 @@ try
                                                          2, 100, config, runtime);
     writers[offset]->Start();
 
-    if (session && session->GetStatus() == quicr::Session::Status::kReady)
+    if (session_ready())
     {
         session->PublishTrack(writers[offset]);
     }

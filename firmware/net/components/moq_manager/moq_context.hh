@@ -4,7 +4,9 @@
 #include "moq_session.hh"
 #include "net.hh"
 #include "serial.hh"
+#if !HACTAR_LEGACY_LIBQUICR
 #include <quicr/session_manager.h>
+#endif
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -45,7 +47,11 @@ private:
     std::vector<std::shared_ptr<moq::TrackReader>> readers;
     std::vector<std::shared_ptr<moq::TrackWriter>> writers;
     mutable std::mutex tracks_mutex;
+#if HACTAR_LEGACY_LIBQUICR
+    std::shared_ptr<moq::Session> session;
+#else
     std::shared_ptr<moq::SessionCallbacks> callbacks;
     quicr::SessionManager session_mgr;
     std::weak_ptr<quicr::Session> weak_session;
+#endif
 };

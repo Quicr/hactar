@@ -7,6 +7,8 @@ include(CPM)
 add_compile_options(-Wno-error=format -Wno-error=pessimizing-move)
 set(CMAKE_CXX_STANDARD 20)
 
+option(USE_LEGACY_LIBQUICR "Build against the legacy libquicr API" OFF)
+
 set(EXTRA_COMPONENT_DIRS core components)
 
 set(USE_MBEDTLS ON)

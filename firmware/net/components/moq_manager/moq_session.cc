@@ -8,6 +8,65 @@
 
 using namespace moq;
 
+#if HACTAR_LEGACY_LIBQUICR
+
+Session::Session(const quicr::ClientConfig& config,
+                 Serial& ui_layer,
+                 std::vector<std::shared_ptr<TrackReader>>& readers,
+                 std::vector<std::shared_ptr<TrackWriter>>& writers,
+                 std::mutex& tracks_mutex) :
+    quicr::Client(config),
+    ui_layer(ui_layer),
+    readers(readers),
+    writers(writers),
+    tracks_mutex(tracks_mutex)
+{
+}
+
+void Session::StatusChanged(Status status)
+{
+    NET_LOG_INFO("MoQ legacy session status %d", static_cast<int>(status));
+
+    if (status == Status::kReady)
+    {
+        std::lock_guard lock(tracks_mutex);
+        for (const auto& reader : readers)
+        {
+            if (reader)
+            {
+                SubscribeTrack(reader);
+            }
+        }
+
+        for (const auto& writer : writers)
+        {
+            if (writer)
+            {
+                PublishTrack(writer);
+            }
+        }
+        gpio_set_level(NET_LED_G, 1);
+        gpio_set_level(NET_LED_B, 0);
+    }
+    else if (status == Status::kNotConnected || status == Status::kFailedToConnect
+             || status == Status::kInternalError || status == Status::kInvalidParams)
+    {
+        gpio_set_level(NET_LED_B, 1);
+    }
+    else
+    {
+        return;
+    }
+
+    link_packet_t packet;
+    packet.type = static_cast<uint16_t>(ui_net_link::NetToUi::MoqStatus);
+    packet.length = 1;
+    packet.payload[0] = status == Status::kReady;
+    ui_layer.Write(packet);
+}
+
+#else
+
 SessionCallbacks::SessionCallbacks(Serial& ui_layer,
                                    std::vector<std::shared_ptr<TrackReader>>& readers,
                                    std::vector<std::shared_ptr<TrackWriter>>& writers,
@@ -77,6 +136,8 @@ void moq::NetLogger::Log(quicr::Logger::Level level, std::string_view msg, std::
         return;
     }
 
+    std::lock_guard _(mutex);
+
     const int length =
         static_cast<int>(std::min(msg.size(), static_cast<size_t>(MAX_LOG_LENGTH - 1)));
 
@@ -102,3 +163,5 @@ void moq::NetLogger::Log(quicr::Logger::Level level, std::string_view msg, std::
         break;
     }
 }
+
+#endif

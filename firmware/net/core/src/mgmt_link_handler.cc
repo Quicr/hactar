@@ -6,7 +6,12 @@
 #include "net.hh"
 #include "net_mgmt_link.h"
 #include "ui_net_link.hh"
+#if HACTAR_LEGACY_LIBQUICR
+#include "picoquic_utils.h"
+#include "spdlog/spdlog.h"
+#else
 #include <quicr/log.h>
+#endif
 #include <cstdint>
 
 void MgmtLinkHandler::BlasterTask(void* arg)
@@ -610,11 +615,20 @@ void MgmtLinkHandler::LinkPacketTask(void* arg)
 void MgmtLinkHandler::DisableLogging()
 {
     esp_log_level_set("*", ESP_LOG_NONE);
+#if HACTAR_LEGACY_LIBQUICR
+    auto logger = spdlog::get("MTC");
+    if (logger)
+    {
+        logger->set_level(spdlog::level::off);
+    }
+    debug_printf_suspend();
+#else
     auto logger = moq::NetLogger::Get();
     if (logger)
     {
         logger->SetLevel(quicr::Logger::Level::Off);
     }
+#endif
 
     diagnostics.logs_disabled = true;
 }
@@ -624,11 +638,20 @@ void MgmtLinkHandler::EnableLogging()
     // Renable
     esp_log_level_set("*", ESP_LOG_MAX);
 
+#if HACTAR_LEGACY_LIBQUICR
+    auto logger = spdlog::get("MTC");
+    if (logger)
+    {
+        logger->set_level(spdlog::level::debug);
+    }
+    debug_printf_resume();
+#else
     auto logger = moq::NetLogger::Get();
     if (logger)
     {
         logger->SetLevel(quicr::Logger::Level::Debug);
     }
+#endif
 
     diagnostics.logs_disabled = false;
 }

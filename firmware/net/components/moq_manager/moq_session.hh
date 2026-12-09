@@ -5,14 +5,43 @@
 #include "moq_track_reader.hh"
 #include "moq_track_writer.hh"
 #include "serial.hh"
-#define QUICR_ACTIVE_LOG_LEVEL QUICR_LOG_OFF
+#if HACTAR_LEGACY_LIBQUICR
+#include <quicr/client.h>
+#else
 #include <quicr/log.h>
 #include <quicr/session_callbacks.h>
+#endif
 #include <atomic>
+#include <memory>
 #include <mutex>
+#include <vector>
 
 namespace moq
 {
+
+#if HACTAR_LEGACY_LIBQUICR
+
+class Session : public quicr::Client
+{
+public:
+    Session(const quicr::ClientConfig& config,
+            Serial& ui_layer,
+            std::vector<std::shared_ptr<TrackReader>>& readers,
+            std::vector<std::shared_ptr<TrackWriter>>& writers,
+            std::mutex& tracks_mutex);
+
+    ~Session() override = default;
+
+    void StatusChanged(Status status) override;
+
+private:
+    Serial& ui_layer;
+    std::vector<std::shared_ptr<TrackReader>>& readers;
+    std::vector<std::shared_ptr<TrackWriter>>& writers;
+    std::mutex& tracks_mutex;
+};
+
+#else
 
 class NetLogger : public quicr::Logger
 {
@@ -38,6 +67,7 @@ public:
     }
 
 private:
+    std::mutex mutex;
     std::atomic<quicr::Logger::Level> min_level;
 };
 
@@ -70,6 +100,8 @@ private:
     std::vector<std::shared_ptr<TrackWriter>>& writers;
     std::mutex& tracks_mutex;
 };
+
+#endif
 
 } // namespace moq
 #endif

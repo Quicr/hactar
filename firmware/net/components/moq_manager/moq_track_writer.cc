@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 #include "moq_track_writer.hh"
-#include "chunk.hh"
 #include "logger.hh"
 #include "macros.hh"
 #include "net.hh"
@@ -19,8 +18,12 @@ TrackWriter::TrackWriter(const quicr::FullTrackName& full_track_name,
                          uint32_t default_ttl,
                          const ConfigState& config,
                          const Runtime& runtime) :
+#if HACTAR_LEGACY_LIBQUICR
+    quicr::PublishTrackHandler(full_track_name, track_mode, default_priority, default_ttl),
+#else
     quicr::PublishTrackHandler(
         full_track_name, track_mode, default_priority, default_priority, default_ttl),
+#endif
     track_name(std::string(full_track_name.name_space.begin(), full_track_name.name_space.end())
                + std::string(full_track_name.name.begin(), full_track_name.name.end())),
     config(config),

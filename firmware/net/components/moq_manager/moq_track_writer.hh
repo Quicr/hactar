@@ -9,7 +9,11 @@
 #include "freertos/task.h"
 #include "logger.hh"
 #include "net.hh"
+#if HACTAR_LEGACY_LIBQUICR
+#include <quicr/publish_track_handler.h>
+#else
 #include <quicr/handlers/publish_track_handler.h>
+#endif
 #include <atomic>
 #include <thread>
 
