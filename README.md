@@ -331,9 +331,12 @@ The User Interface chip is where most of the processing takes place. It utilizes
 
 **Source code**
 
-All source code for the User Interface can be found in firmware/ui, firmware/shared, and firmware/shared_inc. Adding C/C++ files in firmware/ui/src and firmware/ui/inc does not require any changes in the makefile.
+All source code for the User Interface can be found in `firmware/ui` and
+`firmware/shared`. Adding C/C++ files in `firmware/ui/src` and
+`firmware/ui/inc` does not require any changes in the makefile.
 
-Making a shared header between chips should be added into firmware/shared_inc.
+Shared headers belong in `firmware/shared/include`; shared compiled
+implementations belong in `firmware/shared/src`.
 
 ### **Network**
 
@@ -367,7 +370,8 @@ We are leveraging the **esp-idf** framework.
 
 <b>Source code</b>
 
-All source code for the network chip can be found in `firmware/net`, `firmware/shared`, and `firmware/shared_inc`.
+All source code for the network chip can be found in `firmware/net` and
+`firmware/shared`.
 
 ## MGMT Toolchain Installation
 

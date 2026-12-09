@@ -4,8 +4,6 @@
 .clangd
 build
 
-net/shared_inc
-
 node_modules
 package-lock.json
 

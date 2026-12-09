@@ -3,7 +3,7 @@ idf_component_register(
         storage.cc
     INCLUDE_DIRS
         "${CMAKE_CURRENT_LIST_DIR}"
-        "${HACTAR_FIRMWARE_DIR}/shared_inc"
+        "${HACTAR_FIRMWARE_DIR}/shared/include"
     REQUIRES
         nvs_flash
         esp_event

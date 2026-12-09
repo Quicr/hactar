@@ -62,7 +62,8 @@ Excluded from formatting: `lib/`, `Drivers/`, `Core/`, `net/include/sys`, `net/i
 ## Architecture
 
 ### Inter-chip Communication
-- `firmware/shared_inc/` - Shared headers used by multiple chips (serial protocols, ring buffers, link packet definitions)
+- `firmware/shared/include/` - Shared headers used by multiple chips (serial protocols, ring buffers, link packet definitions)
+- `firmware/shared/src/` - Shared compiled implementations
 - `ui_net_link.hh` - Protocol between UI and Network chips
 - `ui_mgmt_link.h` / `net_mgmt_link.h` - Protocol definitions for mgmt communication
 - `serial_packet.hh` / `serial_packet_manager.hh` - Packet framing over UART

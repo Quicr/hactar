@@ -7,7 +7,7 @@ idf_component_register(
         src/ui_link_handler.cc
     INCLUDE_DIRS
         "${CMAKE_CURRENT_LIST_DIR}/include"
-        "${HACTAR_FIRMWARE_DIR}/shared_inc"
+        "${HACTAR_FIRMWARE_DIR}/shared/include"
     REQUIRES
         driver
         serial

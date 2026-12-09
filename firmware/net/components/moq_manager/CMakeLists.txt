@@ -6,7 +6,7 @@ idf_component_register(
         moq_session.cc
     INCLUDE_DIRS
         "${CMAKE_CURRENT_LIST_DIR}"
-        "${HACTAR_FIRMWARE_DIR}/shared_inc"
+        "${HACTAR_FIRMWARE_DIR}/shared/include"
         "${PROJECT_DIR}/main/include"
     PRIV_REQUIRES
         pthread

@@ -98,10 +98,10 @@ jobs:
             - 'link/**'
           net:
             - 'firmware/net/**'
+            - 'firmware/shared/**'
           ui:
             - 'firmware/ui/**'
             - 'firmware/shared/**'
-            - 'firmware/shared_inc/**'
 
   test-link:
     needs: changes
