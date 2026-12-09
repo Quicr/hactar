@@ -42,7 +42,7 @@ make upload_debugger            # Upload via ST-Link
 
 # Network chip (ESP32S3) - ESP-IDF
 cd firmware/net
-source $IDF_PATH/export.sh      # Required: ESP-IDF v5.4.2 must be on PATH
+source $IDF_PATH/export.sh      # Required: ESP-IDF v5.5.3 must be on PATH
 make compile                    # Build (idf.py build)
 make upload port=/dev/ttyUSBx   # Upload via serial (~4 min for large binary)
 ```
@@ -89,6 +89,6 @@ Send via serial monitor (`make monitor`):
 ## Toolchain Requirements
 
 - **STM32 (ui)**: arm-none-eabi-gcc, make, python3 with pyserial
-- **ESP32 (net)**: ESP-IDF v5.4.2, make
+- **ESP32 (net)**: ESP-IDF v5.5.3, make
 - **Link CTL/MGMT**: Rust toolchain (cargo)
 - **Flashing**: Link CTL program (primary), or st-flash, STM32_Programmer_CLI, openocd (optional)

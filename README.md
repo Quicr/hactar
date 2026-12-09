@@ -549,7 +549,7 @@ python main.py monitor --port=/dev/ttyUSB0
 - USB-C Cable
 - [Rust](https://www.rust-lang.org/tools/install) with `thumbv6m-none-eabi` target
 - arm-none-eabi toolchain (for UI chip)
-- ESP-IDF v5.4 (for NET chip)
+- ESP-IDF v5.5.3 (for NET chip)
 - make
 
 Install Rust target for MGMT:

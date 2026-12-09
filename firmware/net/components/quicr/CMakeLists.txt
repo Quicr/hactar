@@ -33,12 +33,17 @@ CPMAddPackage(
         WITH_SELECT ON
 )
 
-foreach(PICOQUIC_TARGET picoquic-core picoquic-log picohttp-core)
-    if(TARGET ${PICOQUIC_TARGET})
-        target_compile_options(${PICOQUIC_TARGET} PRIVATE -Wno-format)
+foreach(QUICR_TARGET quicr picoquic-core picoquic-log picohttp-core)
+    if(TARGET ${QUICR_TARGET})
+        target_compile_options(${QUICR_TARGET} PRIVATE -Wno-format)
+        target_include_directories(
+            ${QUICR_TARGET}
+            PRIVATE
+                "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        )
     endif()
 endforeach()
 
-target_compile_options(picoquic-core PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/ipv6_compat.h")
+target_compile_options(picoquic-core PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/include/ipv6_compat.h")
 
 target_link_libraries(${COMPONENT_LIB} INTERFACE quicr)
