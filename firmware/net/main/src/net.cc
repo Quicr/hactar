@@ -1,5 +1,4 @@
 #include "net.hh"
-
 #include "config_state.hh"
 #include "driver/gpio.h"
 #include "driver/uart.h"
@@ -25,7 +24,6 @@
 #include "ui_link_handler.hh"
 #include "ui_net_link.hh"
 #include "wifi.hh"
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

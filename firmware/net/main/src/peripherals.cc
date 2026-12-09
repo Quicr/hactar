@@ -1,5 +1,4 @@
 #include "peripherals.hh"
-
 #include "driver/gpio.h"
 #include "net.hh"
 

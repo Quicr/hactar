@@ -2,13 +2,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 #include "moq_track_writer.hh"
-
 #include "logger.hh"
 #include "macros.hh"
 #include "net.hh"
 #include "task_helpers.hh"
 #include "utils.hh"
-
 #include <cstdint>
 #include <mutex>
 

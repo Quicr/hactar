@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 #include "moq_track_reader.hh"
-
 #include "esp_timer.h"
 #include "freertos/idf_additions.h"
 #include "freertos/projdefs.h"
@@ -16,7 +15,6 @@
 #include "task_helpers.hh"
 #include "ui_net_link.hh"
 #include "utils.hh"
-
 #include <cstdint>
 
 using namespace moq;

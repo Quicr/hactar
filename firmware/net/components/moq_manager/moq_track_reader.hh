@@ -9,13 +9,11 @@
 #include "net.hh"
 #include "ring_buffer.hh"
 #include "serial.hh"
-
 #if HACTAR_LEGACY_LIBQUICR
 #include <quicr/subscribe_track_handler.h>
 #else
 #include <quicr/handlers/subscribe_track_handler.h>
 #endif
-
 #include <atomic>
 #include <cstdint>
 #include <cwchar>

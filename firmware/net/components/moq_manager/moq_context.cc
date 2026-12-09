@@ -1,9 +1,7 @@
 #include "moq_context.hh"
-
 #include "logger.hh"
 #include "peripherals.hh"
 #include "utils.hh"
-
 #include <future>
 
 MoqContext::MoqContext(Serial& ui_layer, const Runtime& runtime, const Diagnostics& diagnostics) :

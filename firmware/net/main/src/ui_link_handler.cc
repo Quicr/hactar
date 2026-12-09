@@ -1,5 +1,4 @@
 #include "ui_link_handler.hh"
-
 #include "net.hh"
 #include "net_mgmt_link.h"
 #include "ui_net_link.hh"

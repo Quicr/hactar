@@ -1,5 +1,4 @@
 #include "efuse_burner.hh"
-
 #include "esp_efuse.h"
 #include "esp_efuse_table.h"
 #include "esp_err.h"

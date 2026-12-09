@@ -69,7 +69,7 @@ ReferenceAlignment: Left
 
 # --- INCLUDES ---
 SortIncludes: true
-IncludeBlocks: Regroup
+IncludeBlocks: Merge
 IncludeCategories:
   - Regex:           '".*"'  # Other quoted includes (usually sibling files)
     Priority:        2

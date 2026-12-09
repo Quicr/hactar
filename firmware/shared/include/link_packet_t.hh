@@ -3,7 +3,6 @@
 
 #include "constants.hh"
 #include "logger.hh"
-
 #include <array>
 #include <cstddef>
 #include <cstdint>

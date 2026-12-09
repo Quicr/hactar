@@ -5,14 +5,12 @@
 #include "moq_track_reader.hh"
 #include "moq_track_writer.hh"
 #include "serial.hh"
-
 #if HACTAR_LEGACY_LIBQUICR
 #include <quicr/client.h>
 #else
 #include <quicr/log.h>
 #include <quicr/session_callbacks.h>
 #endif
-
 #include <atomic>
 #include <memory>
 #include <mutex>

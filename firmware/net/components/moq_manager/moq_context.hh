@@ -4,11 +4,9 @@
 #include "moq_session.hh"
 #include "net.hh"
 #include "serial.hh"
-
 #if !HACTAR_LEGACY_LIBQUICR
 #include <quicr/session_manager.h>
 #endif
-
 #include <memory>
 #include <mutex>
 #include <vector>

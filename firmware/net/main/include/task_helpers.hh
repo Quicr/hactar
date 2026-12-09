@@ -4,7 +4,6 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "logger.hh"
-
 #include <string>
 #include <thread>
 

@@ -1,7 +1,5 @@
 #include "serial.hh"
-
 #include "logger.hh"
-
 #include <random>
 
 // This code is VERY specifically using espressif's serial event system which

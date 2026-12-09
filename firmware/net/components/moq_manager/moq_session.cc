@@ -1,11 +1,8 @@
 #include "moq_session.hh"
-
 #include "logger.hh"
 #include "peripherals.hh"
 #include "ui_net_link.hh"
-
 #include <driver/gpio.h>
-
 #include <algorithm>
 #include <mutex>
 

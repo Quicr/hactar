@@ -2,9 +2,7 @@
 
 #include "storage.hh"
 #include "stored_value.hh"
-
 #include <nlohmann/json.hpp>
-
 #include <algorithm>
 #include <array>
 #include <optional>
