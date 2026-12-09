@@ -1,2 +1,6 @@
-idf_component_register(INCLUDE_DIRS .
-    REQUIRES driver)
+idf_component_register(
+    INCLUDE_DIRS
+        "${CMAKE_CURRENT_LIST_DIR}"
+    REQUIRES
+        driver
+)

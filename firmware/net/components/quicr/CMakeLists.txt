@@ -1,24 +1,21 @@
-
-set(priv_requires
-    pthread
-    lwip
-    mbedtls
-)
-
 idf_component_register(
-    PRIV_INCLUDE_DIRS
-    PRIV_REQUIRES ${priv_requires}
-    REQUIRED_IDF_TARGETS esp32s3
+    PRIV_REQUIRES
+        pthread
+        lwip
+        mbedtls
+    REQUIRED_IDF_TARGETS
+        esp32s3
 )
 
-set(MBEDTLS_ROOT_DIR ${IDF_PATH}/components/mbedtls/mbedtls)
-set(MBEDTLS_INCLUDE_DIR ${IDF_PATH}/components/mbedtls/mbedtls ${IDF_PATH}/components/mbedtls/mbedtls/include ${IDF_PATH}/components/mbedtls/port/include)
+set(MBEDTLS_COMPONENT_DIR ${IDF_PATH}/components/mbedtls/)
+set(MBEDTLS_ROOT_DIR ${MBEDTLS_COMPONENT_DIR}/mbedtls)
+set(MBEDTLS_INCLUDE_DIR ${MBEDTLS_ROOT_DIR} ${MBEDTLS_COMPONENT_DIR}/mbedtls/include ${MBEDTLS_COMPONENT_DIR}/port/include)
 set(MBEDTLS_LIBRARY mbedtls)
 set(MBEDTLS_CRYPTO mbedcrypto)
 set(MBEDTLS_X509 mbedx509)
 set(MBEDTLS_INCLUDE_DIRS ${MBEDTLS_INCLUDE_DIR})
 set(MBEDTLS_LIBRARIES mbedtls mbedcrypto mbedx509)
-set(MBEDTLS_PREFIX ${IDF_PATH}/components/mbedtls/mbedtls)
+set(MBEDTLS_PREFIX ${MBEDTLS_ROOT_DIR})
 
 if(USE_LEGACY_LIBQUICR)
     set(LIBQUICR_REF "fl-snapshot-APR_24_2026")

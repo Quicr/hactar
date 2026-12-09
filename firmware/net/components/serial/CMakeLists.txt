@@ -1,3 +1,13 @@
-idf_component_register(SRCS serial.cc ../../../shared/serial_handler/serial_handler.cc
-    INCLUDE_DIRS . ../../../shared_inc/ ../../../shared/
-    REQUIRES driver error logger esp_event)
+idf_component_register(
+    SRCS
+        serial.cc
+        "${HACTAR_FIRMWARE_DIR}/shared/serial_handler/serial_handler.cc"
+    INCLUDE_DIRS
+        "${CMAKE_CURRENT_LIST_DIR}"
+        "${HACTAR_FIRMWARE_DIR}/shared_inc"
+        "${HACTAR_FIRMWARE_DIR}/shared"
+    REQUIRES
+        driver
+        logger
+        esp_event
+)
