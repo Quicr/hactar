@@ -5,9 +5,8 @@
 #include "logger.hh"
 #include "net.hh"
 #include "net_mgmt_link.h"
-#include "picoquic_utils.h"
-#include "spdlog/spdlog.h"
 #include "ui_net_link.hh"
+#include <quicr/log.h>
 #include <cstdint>
 
 void MgmtLinkHandler::BlasterTask(void* arg)
@@ -611,14 +610,12 @@ void MgmtLinkHandler::LinkPacketTask(void* arg)
 void MgmtLinkHandler::DisableLogging()
 {
     esp_log_level_set("*", ESP_LOG_NONE);
-    auto logger = spdlog::get("MTC");
+    auto logger = moq::NetLogger::Get();
     if (logger)
     {
-        diagnostics.last_spd_log_level = logger->level();
-        logger->set_level(spdlog::level::level_enum::off);
+        logger->SetLevel(quicr::Logger::Level::Off);
     }
 
-    debug_printf_suspend();
     diagnostics.logs_disabled = true;
 }
 
@@ -627,12 +624,11 @@ void MgmtLinkHandler::EnableLogging()
     // Renable
     esp_log_level_set("*", ESP_LOG_MAX);
 
-    auto logger = spdlog::get("MTC");
+    auto logger = moq::NetLogger::Get();
     if (logger)
     {
-        logger->set_level(diagnostics.last_spd_log_level);
+        logger->SetLevel(quicr::Logger::Level::Debug);
     }
 
-    debug_printf_resume();
     diagnostics.logs_disabled = false;
 }

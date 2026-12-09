@@ -9,7 +9,9 @@
 #include "freertos/task.h"
 #include "logger.hh"
 #include "net.hh"
-#include <quicr/publish_track_handler.h>
+#include <quicr/handlers/publish_track_handler.h>
+#include <atomic>
+#include <thread>
 
 namespace moq
 {
@@ -60,12 +62,10 @@ private:
     std::deque<moq::TrackWriter::link_data_obj> moq_objs;
     uint64_t object_id;
 
-    bool is_running;
+    std::atomic_bool is_running;
     std::mutex task_mutex;
     std::mutex obj_mux;
-    TaskHandle_t task_handle;
-    StaticTask_t task_buffer;
-    StackType_t* task_stack;
+    std::thread task_thread;
 };
 } // namespace moq
 

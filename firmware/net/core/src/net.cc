@@ -19,14 +19,11 @@
 #include "peripherals.hh"
 #include "portmacro.h"
 #include "serial.hh"
-#include "spdlog/common.h"
 #include "storage.hh"
 #include "stored_value.hh"
 #include "ui_link_handler.hh"
 #include "ui_net_link.hh"
 #include "wifi.hh"
-#include <nlohmann/json.hpp>
-#include <quicr/client.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -77,6 +74,7 @@ void SetPThreadDefault()
     esp_pthread_cfg_t cfg = esp_pthread_get_default_config();
     cfg.stack_size = 32000;
     cfg.stack_alloc_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+    cfg.inherit_cfg = true;
     esp_pthread_set_cfg(&cfg);
 }
 
@@ -91,7 +89,6 @@ extern "C" void app_main(void)
     Diagnostics diagnostics = {
         .loopback = NetLoopbackMode::Off,
         .logs_disabled = false,
-        .last_spd_log_level = static_cast<spdlog::level::level_enum>(SPDLOG_ACTIVE_LEVEL),
         .blaster = {false, nullptr, 1},
     };
     Storage storage;
@@ -194,13 +191,11 @@ extern "C" void app_main(void)
     moq_config.endpoint_id = std::to_string(runtime_ctx.device_id);
     moq_config.connect_uri = config.moq_server_url.Load();
     moq_config.transport_config.debug = true;
-    moq_config.transport_config.use_reset_wait_strategy = false;
     moq_config.transport_config.time_queue_max_duration = 5000;
     moq_config.transport_config.tls_cert_filename = "";
     moq_config.transport_config.tls_key_filename = "";
+    moq_config.transport_config.max_connections = 1;
     moq_config.tick_service_sleep_delay_us = 30000;
-
-    moq_context.InitializeSession(moq_config);
 
     PrintRAM();
 
@@ -210,7 +205,6 @@ extern "C" void app_main(void)
     moq_context.UpdateAITracks(config);
     moq_context.UpdateChannelTracks(config);
 
-    moq::Session::Status prev_status = moq::Session::Status::kNotConnected;
     Wifi::State prev_wifi_state = Wifi::State::Connected;
 
     uint64_t status_timeout = esp_timer_get_time_ms();
@@ -220,8 +214,6 @@ extern "C" void app_main(void)
         {
             NET_LOG_INFO("Num interupts so far %d", cnt);
         }
-
-        moq::Session::Status status = moq_context.GetStatus();
 
         Wifi::State wifi_state = wifi.GetState();
 
@@ -238,11 +230,9 @@ extern "C" void app_main(void)
                 gpio_set_level(NET_LED_G, 0);
                 gpio_set_level(NET_LED_B, 1);
 
-                if (status == moq::Session::Status::kConnecting
-                    || status == moq::Session::Status::kPendingServerSetup
-                    || status == moq::Session::Status::kReady)
+                if (moq_context.Connected())
                 {
-                    moq_context.RestartSession(moq_config);
+                    moq_context.Disconnect();
                 }
 
                 link_packet_t packet;
@@ -276,58 +266,13 @@ extern "C" void app_main(void)
             }
         }
 
-        if (prev_status != status && wifi.IsConnected())
+        if (wifi.IsConnected() && !moq_context.Connected())
         {
-            NET_LOG_INFO("New moq state %d", (int)status);
-            switch (status)
+            NET_LOG_INFO("MoQ Calling Connect");
+            if (!moq_context.Connect(moq_config))
             {
-            case moq::Session::Status::kReady:
-            {
-                // Create tracks from stored config (may have been set before session was ready)
-                moq_context.UpdateChannelTracks(config);
-                moq_context.UpdateAITracks(config);
-                moq_context.StartTracks();
-
-                link_packet_t packet;
-                packet.type = static_cast<uint16_t>(ui_net_link::NetToUi::MoqStatus);
-                packet.length = 1;
-                packet.payload[0] = 1;
-                ui_layer.Write(packet);
-
-                break;
+                NET_LOG_ERROR("MoQ connection failed");
             }
-            case moq::Session::Status::kNotConnected:
-                [[fallthrough]];
-            case moq::Session::Status::kFailedToConnect:
-            {
-                moq_context.RestartSession(moq_config);
-                break;
-            }
-            case moq::Session::Status::kNotReady:
-            {
-                link_packet_t packet;
-                packet.type = static_cast<uint16_t>(ui_net_link::NetToUi::MoqStatus);
-                packet.length = 1;
-                packet.payload[0] = 0;
-                ui_layer.Write(packet);
-
-                NET_LOG_INFO("MOQ Transport Calling Connect");
-
-                if (!moq_context.Connect())
-                {
-                    NET_LOG_ERROR("MOQ Transport Session Connection Failure");
-                }
-
-                break;
-            }
-            default:
-            {
-                // TODO the rest
-                NET_LOG_INFO("No handler for this moq state");
-                break;
-            }
-            }
-            prev_status = status;
         }
 
         if (moq_config.connect_uri != config.moq_server_url)
@@ -335,7 +280,10 @@ extern "C" void app_main(void)
             NET_LOG_INFO("Load moq server uri");
             moq_config.connect_uri = config.moq_server_url;
             NET_LOG_INFO("Make a new session with uri %s", moq_config.connect_uri.c_str());
-            moq_context.RestartSession(moq_config);
+            if (wifi.IsConnected())
+            {
+                moq_context.Reconnect(moq_config);
+            }
         }
         vTaskDelay(1000 / portTICK_PERIOD_MS);
     }

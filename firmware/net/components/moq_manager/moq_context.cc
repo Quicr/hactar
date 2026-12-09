@@ -1,8 +1,8 @@
 #include "moq_context.hh"
 #include "logger.hh"
 #include "peripherals.hh"
-#include "quicr/detail/transport.h"
 #include "utils.hh"
+#include <future>
 
 MoqContext::MoqContext(Serial& ui_layer, const Runtime& runtime, const Diagnostics& diagnostics) :
     ui_layer(ui_layer),
@@ -10,79 +10,62 @@ MoqContext::MoqContext(Serial& ui_layer, const Runtime& runtime, const Diagnosti
     diagnostics(diagnostics),
     readers(static_cast<uint32_t>(ui_net_link::Channel_Id::Count)),
     writers(static_cast<uint32_t>(ui_net_link::Channel_Id::Count) - 1),
-    session(nullptr)
+    callbacks(moq::SessionCallbacks::Create(ui_layer, readers, writers, tracks_mutex)),
+    session_mgr(moq::NetLogger::Get())
 {
 }
 
-void MoqContext::InitializeSession(const quicr::ClientConfig& config)
+bool MoqContext::Connect(const quicr::ClientConfig& config)
 {
-    session.reset(new moq::Session(config, readers, writers));
+    auto connect = std::async(std::launch::async, [&] {
+        weak_session = session_mgr.Connect(config, callbacks);
+        return !weak_session.expired();
+    });
+    return connect.get();
 }
 
-void MoqContext::StopSession()
+void MoqContext::Disconnect()
 {
+    auto session = weak_session.lock();
     if (!session)
     {
         return;
     }
 
-    session->StopTracks();
+    {
+        std::lock_guard lock(tracks_mutex);
+        for (const auto& reader : readers)
+        {
+            if (reader)
+            {
+                session->UnsubscribeTrack(reader);
+            }
+        }
+
+        for (const auto& writer : writers)
+        {
+            if (writer)
+            {
+                session->UnpublishTrack(writer);
+            }
+        }
+    }
+
     session->Disconnect();
-
-    for (const auto& reader : readers)
-    {
-        if (reader)
-        {
-            reader->Stop();
-        }
-    }
-
-    for (const auto& writer : writers)
-    {
-        if (writer)
-        {
-            writer->Stop();
-        }
-    }
-
+    weak_session.reset();
     gpio_set_level(NET_LED_B, 1);
 }
 
-void MoqContext::RestartSession(const quicr::ClientConfig& config)
+void MoqContext::Reconnect(const quicr::ClientConfig& config)
 {
-    StopSession();
-    InitializeSession(config);
+    Disconnect();
+    Connect(config);
 }
 
-moq::Session::Status MoqContext::GetStatus() const
+bool MoqContext::Connected() const
 {
-    if (!session)
-    {
-        return moq::Session::Status::kNotConnected;
-    }
-
-    return session->GetStatus();
-}
-
-bool MoqContext::Connect()
-{
-    if (!session)
-    {
-        NET_LOG_WARN("MoQ session not ready, cannot connect");
-        return false;
-    }
-
-    return session->Connect() == quicr::Transport::Status::kConnecting;
-}
-
-bool MoqContext::Connected()
-{
-    if (!session)
-    {
-        NET_LOG_WARN("MoQ session not ready");
-        return false;
-    }
-    return session->GetStatus() == quicr::Transport::Status::kReady;
+    auto session = weak_session.lock();
+    return session && session->GetStatus() == quicr::Session::Status::kReady;
 }
 
 void MoqContext::UpdateAITracks(ConfigState& config)
@@ -92,28 +75,18 @@ void MoqContext::UpdateAITracks(ConfigState& config)
 
     if (!config.ai_query_ns.empty() && !lang.empty())
     {
-        if (auto writer = CreateWriteTrack("ai_audio", config.ai_query_ns, lang, "pcm", config))
-        {
-            writer->Start();
-        }
+        CreateWriteTrack("ai_audio", config.ai_query_ns, lang, "pcm", config);
     }
 
     if (!config.ai_audio_response_ns.empty())
     {
-        if (auto reader =
-                CreateReadTrack("self_ai_audio", config.ai_audio_response_ns, device_id_str, "pcm"))
-        {
-            reader->Start();
-        }
+        CreateReadTrack("self_ai_audio", config.ai_audio_response_ns, device_id_str, "pcm");
     }
 
     if (!config.ai_cmd_response_ns.empty())
     {
-        if (auto reader = CreateReadTrack("self_ai_text", config.ai_cmd_response_ns, device_id_str,
-                                          "ai_cmd_response:json"))
-        {
-            reader->Start();
-        }
+        CreateReadTrack("self_ai_text", config.ai_cmd_response_ns, device_id_str,
+                        "ai_cmd_response:json");
     }
 }
 
@@ -127,15 +100,8 @@ void MoqContext::UpdateChannelTracks(ConfigState& config)
         return;
     }
 
-    if (auto writer = CreateWriteTrack("channel", config.ptt_channel_ns, lang, "pcm", config))
-    {
-        writer->Start();
-    }
-
-    if (auto reader = CreateReadTrack("channel", config.ptt_channel_ns, lang, "pcm"))
-    {
-        reader->Start();
-    }
+    CreateWriteTrack("channel", config.ptt_channel_ns, lang, "pcm", config);
+    CreateReadTrack("channel", config.ptt_channel_ns, lang, "pcm");
 
     if (config.chat_channel_ns.empty() || lang.empty())
     {
@@ -143,34 +109,8 @@ void MoqContext::UpdateChannelTracks(ConfigState& config)
         return;
     }
 
-    if (auto writer = CreateWriteTrack("channel", config.chat_channel_ns, lang, "ascii", config))
-    {
-        writer->Start();
-    }
-
-    if (auto reader = CreateReadTrack("channel", config.chat_channel_ns, lang, "ascii"))
-    {
-        reader->Start();
-    }
-}
-
-void MoqContext::StartTracks()
-{
-    for (const auto& reader : readers)
-    {
-        if (reader)
-        {
-            reader->Start();
-        }
-    }
-
-    for (const auto& writer : writers)
-    {
-        if (writer)
-        {
-            writer->Start();
-        }
-    }
+    CreateWriteTrack("channel", config.chat_channel_ns, lang, "ascii", config);
+    CreateReadTrack("channel", config.chat_channel_ns, lang, "ascii");
 }
 
 void MoqContext::PushAudioFrame(uint8_t channel_id,
@@ -191,9 +131,15 @@ void MoqContext::PushAudioFrame(uint8_t channel_id,
         return;
     }
 
-    if (writers[channel_id])
+    std::shared_ptr<moq::TrackWriter> writer;
     {
-        writers[channel_id]->PushObject(payload, length, timestamp);
+        std::lock_guard lock(tracks_mutex);
+        writer = writers[channel_id];
+    }
+
+    if (writer)
+    {
+        writer->PushObject(payload, length, timestamp);
     }
 }
 
@@ -224,15 +170,10 @@ try
         return nullptr;
     }
 
-    if (!session)
-    {
-        NET_LOG_WARN("MoQ session not ready, cannot create reader");
-        return nullptr;
-    }
-
     const auto desired_ftn = moq::MakeFullTrackName(track_namespace, trackname);
 
-    std::unique_lock<std::mutex> lock = session->GetReaderLock();
+    std::lock_guard lock(tracks_mutex);
+    auto session = weak_session.lock();
     if (readers[offset] != nullptr)
     {
         const auto existing_ftn = readers[offset]->GetFullTrackName();
@@ -243,14 +184,22 @@ try
             return readers[offset];
         }
         NET_LOG_WARN("Reader on %d already exists with different track, replacing", offset);
+        if (session && session->GetStatus() == quicr::Session::Status::kReady)
+        {
+            session->UnsubscribeTrack(readers[offset]);
+        }
         readers[offset]->Stop();
-        session->UnsubscribeTrack(readers[offset]);
     }
 
     NET_LOG_WARN("Create reader %s:%s idx %d", channel_name.c_str(), codec.c_str(), offset);
-    readers[offset].reset(new moq::TrackReader(desired_ftn, ui_layer, codec, runtime, diagnostics));
+    readers[offset] =
+        std::make_shared<moq::TrackReader>(desired_ftn, ui_layer, codec, runtime, diagnostics);
+    readers[offset]->Start();
 
-    lock.unlock();
+    if (session && session->GetStatus() == quicr::Session::Status::kReady)
+    {
+        session->SubscribeTrack(readers[offset]);
+    }
     return readers[offset];
 }
 catch (const std::exception& ex)
@@ -267,12 +216,6 @@ MoqContext::CreateWriteTrack(const std::string& channel_name,
                              const ConfigState& config)
 try
 {
-    if (!session)
-    {
-        NET_LOG_WARN("MoQ session not ready, cannot create writer");
-        return nullptr;
-    }
-
     uint32_t offset = 0;
     if (codec == "pcm")
     {
@@ -291,7 +234,8 @@ try
 
     const auto desired_ftn = moq::MakeFullTrackName(track_namespace, trackname);
 
-    std::unique_lock<std::mutex> lock = session->GetWriterLock();
+    std::lock_guard lock(tracks_mutex);
+    auto session = weak_session.lock();
     if (writers[offset] != nullptr)
     {
         const auto existing_ftn = writers[offset]->GetFullTrackName();
@@ -302,15 +246,22 @@ try
             return writers[offset];
         }
         NET_LOG_WARN("Writer on %d already exists with different track, replacing", offset);
+        if (session && session->GetStatus() == quicr::Session::Status::kReady)
+        {
+            session->UnpublishTrack(writers[offset]);
+        }
         writers[offset]->Stop();
-        session->UnpublishTrack(writers[offset]);
     }
 
     NET_LOG_WARN("Create writer %s:%s idx %d", channel_name.c_str(), codec.c_str(), offset);
-    writers[offset].reset(
-        new moq::TrackWriter(desired_ftn, quicr::TrackMode::kDatagram, 2, 100, config, runtime));
+    writers[offset] = std::make_shared<moq::TrackWriter>(desired_ftn, quicr::TrackMode::kDatagram,
+                                                         2, 100, config, runtime);
+    writers[offset]->Start();
 
-    lock.unlock();
+    if (session && session->GetStatus() == quicr::Session::Status::kReady)
+    {
+        session->PublishTrack(writers[offset]);
+    }
     return writers[offset];
 }
 catch (const std::exception& ex)
