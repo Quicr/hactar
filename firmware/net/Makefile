@@ -84,8 +84,8 @@ idf_monitor:
 	idf.py monitor
 
 format:
-	find core -iname "*.cc" | xargs clang-format -i
-	find core -iname "*.hh" | xargs clang-format -i
+	find main -iname "*.cc" | xargs clang-format -i
+	find main -iname "*.hh" | xargs clang-format -i
 	find components -path components/quicr -prune -or -path components/nlohmann_json -prune -or -iname "*.cc" -print | xargs clang-format -i
 	find components -path components/quicr -prune -or -path components/nlohmann_json -prune -or -iname "*.h*" -print | xargs clang-format -i
 	find ../shared \( -iname "*.c" -o -iname "*.cc" -o -iname "*.h" -o -iname "*.hh" \) | xargs clang-format -i

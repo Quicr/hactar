@@ -2,7 +2,6 @@
 
 #include "link_packet_t.hh"
 #include "ring_buffer.hh"
-
 #include <string>
 
 #ifdef PLATFORM_ESP
