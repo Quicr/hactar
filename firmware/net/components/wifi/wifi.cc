@@ -1,7 +1,7 @@
 #include "wifi.hh"
-#include "../../core/inc/macros.hh"
 #include "esp_log.h"
 #include "logger.hh"
+#include "macros.hh"
 #include <algorithm>
 #include <bit>
 #include <iostream>

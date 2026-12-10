@@ -42,7 +42,7 @@ make upload_debugger            # Upload via ST-Link
 
 # Network chip (ESP32S3) - ESP-IDF
 cd firmware/net
-source $IDF_PATH/export.sh      # Required: ESP-IDF v5.4.2 must be on PATH
+source $IDF_PATH/export.sh      # Required: ESP-IDF v5.5.3 must be on PATH
 make compile                    # Build (idf.py build)
 make upload port=/dev/ttyUSBx   # Upload via serial (~4 min for large binary)
 ```
@@ -62,7 +62,8 @@ Excluded from formatting: `lib/`, `Drivers/`, `Core/`, `net/include/sys`, `net/i
 ## Architecture
 
 ### Inter-chip Communication
-- `firmware/shared_inc/` - Shared headers used by multiple chips (serial protocols, ring buffers, link packet definitions)
+- `firmware/shared/include/` - Shared headers used by multiple chips (serial protocols, ring buffers, link packet definitions)
+- `firmware/shared/src/` - Shared compiled implementations
 - `ui_net_link.hh` - Protocol between UI and Network chips
 - `ui_mgmt_link.h` / `net_mgmt_link.h` - Protocol definitions for mgmt communication
 - `serial_packet.hh` / `serial_packet_manager.hh` - Packet framing over UART
@@ -89,6 +90,6 @@ Send via serial monitor (`make monitor`):
 ## Toolchain Requirements
 
 - **STM32 (ui)**: arm-none-eabi-gcc, make, python3 with pyserial
-- **ESP32 (net)**: ESP-IDF v5.4.2, make
+- **ESP32 (net)**: ESP-IDF v5.5.3, make
 - **Link CTL/MGMT**: Rust toolchain (cargo)
 - **Flashing**: Link CTL program (primary), or st-flash, STM32_Programmer_CLI, openocd (optional)

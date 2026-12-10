@@ -1,0 +1,22 @@
+idf_component_register(
+    SRCS
+        src/net.cc
+        src/peripherals.cc
+        src/efuse_burner.cc
+        src/mgmt_link_handler.cc
+        src/ui_link_handler.cc
+    INCLUDE_DIRS
+        "${CMAKE_CURRENT_LIST_DIR}/include"
+        "${HACTAR_FIRMWARE_DIR}/shared/include"
+    REQUIRES
+        driver
+        serial
+        logger
+        quicr
+        storage
+        wifi
+        moq_manager
+        nlohmann_json
+        pthread
+        efuse
+)

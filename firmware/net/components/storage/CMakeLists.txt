@@ -1,4 +1,11 @@
-set(SOURCES storage.cc)
-idf_component_register(SRCS ${SOURCES}
-                        INCLUDE_DIRS . ../../../shared_inc/
-                        REQUIRES nvs_flash esp_event logger)
+idf_component_register(
+    SRCS
+        storage.cc
+    INCLUDE_DIRS
+        "${CMAKE_CURRENT_LIST_DIR}"
+        "${HACTAR_FIRMWARE_DIR}/shared/include"
+    REQUIRES
+        nvs_flash
+        esp_event
+        logger
+)

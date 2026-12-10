@@ -51,7 +51,8 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 )
 
 file(GLOB_RECURSE CXX_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cc")
-file(GLOB_RECURSE SHARED_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../shared/*.cc")
+file(GLOB_RECURSE SHARED_SOURCES CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/*.cc")
 message(STATUS ${CXX_SOURCES}
     ${SHARED_SOURCES})
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
@@ -66,8 +67,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/inc/fonts
   ${CMAKE_CURRENT_SOURCE_DIR}/inc/graphics
   ${CMAKE_CURRENT_SOURCE_DIR}/inc/graphics/icons
-  ${CMAKE_CURRENT_SOURCE_DIR}/../shared_inc
-  ${CMAKE_CURRENT_SOURCE_DIR}/../shared/
+  ${CMAKE_CURRENT_SOURCE_DIR}/../shared/include
 )
 
 # Add project symbols (macros)

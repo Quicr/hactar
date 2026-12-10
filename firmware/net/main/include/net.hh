@@ -67,7 +67,7 @@ struct NetTraits
         static constexpr uint32_t rx_buffer_size = 1024;
         static constexpr uint32_t ring_tx_count = 3;
         static constexpr uint32_t ring_rx_count = 3;
-        static constexpr uint32_t baud_rate = 1000000;
+        static constexpr uint32_t baud_rate = 921600;
 
         static constexpr uart_config_t config = {
             .baud_rate = static_cast<int>(baud_rate),

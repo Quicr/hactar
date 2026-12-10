@@ -29,9 +29,9 @@ values below are **field values**, not whole-register writes, unless stated.
 | Memory placement | [STM32F405XX_FLASH.ld](../STM32F405XX_FLASH.ld) |
 | Display commands / transfers | [src/graphics/ili9341.cc](../src/graphics/ili9341.cc), [src/screen.cc](../src/screen.cc) |
 | Audio register sequence | [src/audio_chip.cc](../src/audio_chip.cc): `AudioChip::Init`, `InitClockManager`, `InitSerialData` |
-| Audio sizes | [firmware/shared_inc/constants.hh](../../shared_inc/constants.hh) |
+| Audio sizes | [firmware/shared/include/constants.hh](../../shared/include/constants.hh) |
 | Serial DMA adapter | [src/serial.cc](../src/serial.cc) |
-| Wire framing | [serial_handler.cc](../../shared/serial_handler/serial_handler.cc), [link_packet_t.hh](../../shared_inc/link_packet_t.hh), [ui_mgmt_link.h](../../shared_inc/ui_mgmt_link.h), [ui_net_link.hh](../../shared_inc/ui_net_link.hh) |
+| Wire framing | [serial_handler.cc](../../shared/src/serial_handler.cc), [link_packet_t.hh](../../shared/include/link_packet_t.hh), [ui_mgmt_link.h](../../shared/include/ui_mgmt_link.h), [ui_net_link.hh](../../shared/include/ui_net_link.hh) |
 | Persistent configuration | [inc/config_storage.hh](../inc/config_storage.hh), [inc/m24c02_eeprom.hh](../inc/m24c02_eeprom.hh) |
 | Keyboard / buttons / LEDs | [src/keyboard.cc](../src/keyboard.cc), [src/button.cc](../src/button.cc), [src/led_control.cc](../src/led_control.cc) |
 | Hardware boot nets | [EV19.2 UI schematic](../../../hardware/ev19.2/ui.kicad_sch) |
