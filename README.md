@@ -87,9 +87,9 @@ reading them back; NET images are checked using the ROM's MD5 command.
 ## Protocol
 
 - MGMT ROM: 115200 baud, 8E1, STM32 AN3155 bootloader protocol.
-- Running MGMT: 1000000 baud, 8E1, `LINK` frames with little-endian type/length.
+- Running MGMT: 921600 baud, 8E1, `LINK` frames with little-endian type/length.
 - UI ROM: 115200 baud, 8E1 on the internal UART, tunneled with `ToUi`/`FromUi`.
-- NET ROM: internal UART remains at 1000000 baud, 8N1, SLIP packets tunneled
+- NET ROM: internal UART remains at 921600 baud, 8N1, SLIP packets tunneled
   with `ToNet`/`FromNet`. Uses the ROM directly without uploading a stub.
 - Only Hello, SetPin, SetUiBaudRate, and the two data tunnels are implemented.
   Reset timings and pin identifiers follow `link/src/ctl/{core,flash}.rs`.

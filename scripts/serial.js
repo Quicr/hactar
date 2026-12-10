@@ -140,7 +140,7 @@ export class Management {
         }
         const received = (this.serial.receivedBytes ?? 0) - receivedBefore;
         this.log(`Received ${received} serial bytes during the MGMT handshake.`);
-        throw new Error(`MGMT is not responding to LINK commands at 1000000 baud, 8E1. Check that MGMT BOOT0 is low and reset is released, and that the selected port belongs to the device. Last handshake error: ${lastError?.message}`);
+        throw new Error(`MGMT is not responding to LINK commands at 921600 baud, 8E1. Check that MGMT BOOT0 is low and reset is released, and that the selected port belongs to the device. Last handshake error: ${lastError?.message}`);
     }
 
     async control(type, value, description) {
