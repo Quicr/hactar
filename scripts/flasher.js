@@ -81,7 +81,7 @@ export class HactarFlasher {
         const report = chip => (phase, done, total) => this.progress(chip, phase, done, total);
         let updateError;
         try {
-            await serial.open(chips.includes("mgmt") ? 115200 : 921600);
+            await serial.open(chips.includes("mgmt") ? 115200 : 1000000);
             if (chips.includes("mgmt")) {
                 this.log("Entering MGMT bootloader (115200 baud, even parity)…");
                 if (!manualBoot) await this.resetMGMT(serial, true);
@@ -108,7 +108,7 @@ export class HactarFlasher {
                 this.log("MGMT flashed and verified.");
                 // Web Serial requires closing/reopening to change the baud rate.
                 await serial.close();
-                if (chips.length > 1) { await sleep(1000); await serial.open(921600); }
+                if (chips.length > 1) { await sleep(1000); await serial.open(1000000); }
             }
 
             if (chips.some(chip => chip !== "mgmt")) {
@@ -116,7 +116,7 @@ export class HactarFlasher {
                 // following MGMT flashing. Driver defaults are not reliable.
                 await this.initMGMT(serial);
                 const mgmt = new Management(serial, this.log);
-                this.log("Waiting for MGMT (921600 baud, even parity)…");
+                this.log("Waiting for MGMT (1000000 baud, even parity)…");
                 await mgmt.ready();
                 if (chips.includes("ui")) {
                     this.log("Entering UI bootloader through MGMT…");
@@ -135,7 +135,7 @@ export class HactarFlasher {
                         this.log(`UI update failed: ${error.message}`);
                         throw error;
                     } finally {
-                        await this.restore([() => mgmt.uiBaud(921600), () => mgmt.resetUI(), () => mgmt.resetNET()], flashError);
+                        await this.restore([() => mgmt.uiBaud(1000000), () => mgmt.resetUI(), () => mgmt.resetNET()], flashError);
                     }
                     this.log("UI flashed and verified.");
                 }
