@@ -9,10 +9,16 @@
 #include "net.hh"
 #include "ring_buffer.hh"
 #include "serial.hh"
-#include <quicr/client.h>
+#if HACTAR_LEGACY_LIBQUICR
+#include <quicr/subscribe_track_handler.h>
+#else
+#include <quicr/handlers/subscribe_track_handler.h>
+#endif
+#include <atomic>
 #include <cstdint>
 #include <cwchar>
 #include <deque>
+#include <thread>
 
 namespace moq
 {
@@ -83,15 +89,14 @@ private:
     size_t audio_min_depth;
     size_t audio_max_depth;
 
-    TaskHandle_t task_handle;
-    StaticTask_t task_buffer;
-    StackType_t* task_stack;
+    std::thread task_thread;
+    std::atomic<TaskHandle_t> task_handle;
 
     uint32_t ai_request_id;
     uint64_t num_print;
     uint64_t num_recv;
 
-    bool is_running;
+    std::atomic_bool is_running;
     std::mutex packet_mux;
 };
 

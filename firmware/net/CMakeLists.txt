@@ -1,8 +1,13 @@
 cmake_minimum_required(VERSION 3.16.3)
 
-set(CMAKE_C_FLAGS "-Wno-error=format -Wno-error=pessimizing-move")
-set(CMAKE_CXX_FLAGS "-Wno-error=format -Wno-error=pessimizing-move")
+list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
+include(CPM)
+
+add_compile_options(-Wno-error=format -Wno-error=pessimizing-move)
 set(CMAKE_CXX_STANDARD 20)
+
+option(USE_LEGACY_LIBQUICR "Build against the legacy libquicr API" OFF)
 
 set(EXTRA_COMPONENT_DIRS core components)
 

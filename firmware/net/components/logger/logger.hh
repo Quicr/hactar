@@ -10,33 +10,33 @@
 #define NET_LOGGER_ACTIVE_LEVEL NET_LOGGING_DEBUG
 #endif
 
-#define NET_LOGGING_OFF 0
-#define NET_LOGGING_ERROR 1
-#define NET_LOGGING_WARN 2
-#define NET_LOGGING_INFO 3
-#define NET_LOGGING_DEBUG 4
+#define NET_LOGGING_DEBUG 0
+#define NET_LOGGING_INFO (NET_LOGGING_DEBUG + 1)
+#define NET_LOGGING_WARN (NET_LOGGING_INFO + 1)
+#define NET_LOGGING_ERROR (NET_LOGGING_WARN + 1)
+#define NET_LOGGING_OFF (NET_LOGGING_ERROR + 1)
 
-#define NET_LOG(level, format, ...) Logger::Log(level, format __VA_OPT__(, ) __VA_ARGS__)
-#if NET_LOGGER_ACTIVE_LEVEL >= NET_LOGGING_ERROR
-#define NET_LOG_ERROR(format, ...) NET_LOG(Logger::Level::Error, format, __VA_ARGS__)
+#define NET_LOG(level, format, ...) ::Logger::Log(level, format __VA_OPT__(, ) __VA_ARGS__)
+#if NET_LOGGER_ACTIVE_LEVEL <= NET_LOGGING_ERROR
+#define NET_LOG_ERROR(format, ...) NET_LOG(::Logger::Level::Error, format, __VA_ARGS__)
 #else
 #define NET_LOG_ERROR(...)
 #endif
 
-#if NET_LOGGER_ACTIVE_LEVEL >= NET_LOGGING_WARN
-#define NET_LOG_WARN(format, ...) NET_LOG(Logger::Level::Warn, format, __VA_ARGS__)
+#if NET_LOGGER_ACTIVE_LEVEL <= NET_LOGGING_WARN
+#define NET_LOG_WARN(format, ...) NET_LOG(::Logger::Level::Warn, format, __VA_ARGS__)
 #else
 #define NET_LOG_WARN(...)
 #endif
 
-#if NET_LOGGER_ACTIVE_LEVEL >= NET_LOGGING_INFO
-#define NET_LOG_INFO(format, ...) NET_LOG(Logger::Level::Info, format, __VA_ARGS__)
+#if NET_LOGGER_ACTIVE_LEVEL <= NET_LOGGING_INFO
+#define NET_LOG_INFO(format, ...) NET_LOG(::Logger::Level::Info, format, __VA_ARGS__)
 #else
 #define NET_LOG_INFO(...)
 #endif
 
-#if NET_LOGGER_ACTIVE_LEVEL >= NET_LOGGING_DEBUG
-#define NET_LOG_DEBUG(format, ...) NET_LOG(Logger::Level::Debug, format, __VA_ARGS__)
+#if NET_LOGGER_ACTIVE_LEVEL <= NET_LOGGING_DEBUG
+#define NET_LOG_DEBUG(format, ...) NET_LOG(::Logger::Level::Debug, format, __VA_ARGS__)
 #else
 #define NET_LOG_DEBUG(...)
 #endif
@@ -50,17 +50,23 @@ class Logger
 public:
     enum class Level
     {
-        Error,
-        Warn,
-        Info,
+        Raw,
         Debug,
-        Raw
+        Info,
+        Warn,
+        Error,
+        Off,
     };
 
     template <typename... T>
     static void Log(Level level, const char* format, const T&... args)
     try
     {
+        if (level < min_level)
+        {
+            return;
+        }
+
         char line[MAX_LOG_LENGTH];
         std::sprintf(line, format, args...);
 
@@ -81,6 +87,8 @@ public:
         case Level::Raw:
             ESP_LOGI("", "%s", line);
             break;
+        case Level::Off:
+            break;
         }
     }
     catch (const std::exception& e)
@@ -99,4 +107,12 @@ public:
         }
         return hex.str();
     }
+
+    static void SetLevel(Level level)
+    {
+        min_level = level;
+    }
+
+private:
+    static inline Level min_level = static_cast<Level>(NET_LOGGER_ACTIVE_LEVEL);
 };

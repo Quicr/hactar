@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 #include "moq_track_reader.hh"
-#include "chunk.hh"
 #include "esp_timer.h"
 #include "freertos/idf_additions.h"
 #include "freertos/projdefs.h"
@@ -37,9 +36,8 @@ TrackReader::TrackReader(const quicr::FullTrackName& full_track_name,
     audio_playing(false),
     audio_min_depth(Jitter_Buff_Size),
     audio_max_depth(std::numeric_limits<size_t>::max()),
+    task_thread(),
     task_handle(nullptr),
-    task_buffer{},
-    task_stack(nullptr),
     ai_request_id(0),
     num_print(0),
     num_recv(0),
@@ -49,40 +47,39 @@ TrackReader::TrackReader(const quicr::FullTrackName& full_track_name,
 
 TrackReader::~TrackReader()
 {
-    if (!is_running)
-    {
-        return;
-    }
-
     Stop();
 }
 
 void TrackReader::Start()
 {
-    if (task_handle)
+    if (task_thread.joinable())
     {
-        NET_LOG_INFO("task handle already exists %s", track_name.c_str());
+        NET_LOG_INFO("task thread already exists %s", track_name.c_str());
         return;
     }
 
     NET_LOG_INFO("Start subscriber task for trackname %s", track_name.c_str());
 
-    task_helpers::Start_PSRAM_Task(SubscribeTask, this, track_name, task_handle, task_buffer,
-                                   &task_stack, 8192, 10);
+    is_running = true;
+    task_helpers::Start_PSRAM_Thread(SubscribeTask, this, task_thread, 32000, 10);
 }
 
 void TrackReader::Stop()
 {
+    if (!task_thread.joinable())
+    {
+        return;
+    }
+
     NET_LOG_ERROR("Stopping reader");
     is_running = false;
+    if (const auto handle = task_handle.load())
+    {
+        xTaskNotifyGive(handle);
+    }
     // Lock and wait until the task is done or hasn't started and it will just continue
     std::lock_guard<std::mutex> _(task_mutex);
-
-    if (task_stack)
-    {
-        heap_caps_free(task_stack);
-        task_stack = nullptr;
-    }
+    task_thread.join();
 
     NET_LOG_ERROR("reader has stopped");
 }
@@ -118,7 +115,10 @@ void TrackReader::ObjectReceived(const quicr::ObjectHeaders& headers,
 
     moq_packets.AdvWrite();
 
-    xTaskNotifyGive(task_handle);
+    if (const auto handle = task_handle.load())
+    {
+        xTaskNotifyGive(handle);
+    }
 }
 
 void TrackReader::StatusChanged(TrackReader::Status status)
@@ -164,7 +164,7 @@ void TrackReader::SubscribeTask(void* param)
 {
     TrackReader* reader = static_cast<TrackReader*>(param);
     std::lock_guard<std::mutex> _(reader->task_mutex);
-    reader->is_running = true;
+    reader->task_handle = xTaskGetCurrentTaskHandle();
 
     while (reader->is_running)
     {
@@ -201,9 +201,7 @@ void TrackReader::SubscribeTask(void* param)
     }
 
     NET_LOG_ERROR("Sub task for %s has exited", reader->track_name.c_str());
-
-    reader->task_mutex.unlock();
-    vTaskDelete(nullptr);
+    reader->task_handle = nullptr;
 }
 
 void TrackReader::TransmitAudio()
