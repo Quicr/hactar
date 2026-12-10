@@ -21,10 +21,16 @@ if(USE_LEGACY_LIBQUICR)
     set(LIBQUICR_REF "fl-snapshot-APR_24_2026")
 else()
     # expand-session-mgr, pinned so firmware builds do not change as the branch moves.
-    set(LIBQUICR_REF "6282bc74f61b015a5bd3dc880b7ab96c53388792")
+    set(LIBQUICR_REF "aac8baed5f3b1f0a1f7542e16986c1fc22c3f76c")
 endif()
 
 message(STATUS "Using libquicr ref: ${LIBQUICR_REF}")
+
+if(NOT USE_LEGACY_LIBQUICR)
+    # Libquicr uses this cached feature-test result to select its formatting backend.
+    set(QUICR_HAS_STD_FORMAT OFF CACHE INTERNAL "Force libquicr to use fmt" FORCE)
+    set(FMT_OS OFF CACHE BOOL "Disable fmt OS-specific APIs" FORCE)
+endif()
 
 CPMAddPackage(
     URI "gh:quicr/libquicr#${LIBQUICR_REF}"
@@ -32,6 +38,14 @@ CPMAddPackage(
         WITH_MBEDTLS ON
         WITH_SELECT ON
 )
+
+if(NOT USE_LEGACY_LIBQUICR)
+    target_compile_definitions(fmt PUBLIC
+        FMT_BUILTIN_TYPES=0
+        FMT_OPTIMIZE_SIZE=2
+    )
+    target_compile_definitions(quicr PUBLIC QUICR_ACTIVE_LOG_LEVEL=QUICR_LOG_OFF)
+endif()
 
 foreach(QUICR_TARGET quicr picoquic-core picoquic-log picohttp-core)
     if(TARGET ${QUICR_TARGET})
