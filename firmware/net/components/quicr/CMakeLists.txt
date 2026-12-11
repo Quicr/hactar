@@ -21,7 +21,7 @@ if(USE_LEGACY_LIBQUICR)
     set(LIBQUICR_REF "fl-snapshot-APR_24_2026")
 else()
     # expand-session-mgr, pinned so firmware builds do not change as the branch moves.
-    set(LIBQUICR_REF "aac8baed5f3b1f0a1f7542e16986c1fc22c3f76c")
+    set(LIBQUICR_REF "expand-session-mgr")
 endif()
 
 message(STATUS "Using libquicr ref: ${LIBQUICR_REF}")
