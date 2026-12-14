@@ -1,5 +1,12 @@
 ## Connection overview
 
+Sources: [UI pin definitions](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Inc/main.h#L72),
+[GPIO and peripheral initialization](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L127),
+[alternate-function setup](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/stm32f4xx_hal_msp.c#L153), and the
+[EV19.2 UI schematic](https://github.com/quicr/hactar/blob/main/hardware/ev19.2/ui.kicad_sch#L1).
+Timer assignments marked **proposed** follow the
+[reconstruction reference](https://github.com/quicr/hactar/blob/main/firmware/ui/docs/ui-peripherals-agents.md#L43).
+
 ```text
                     STM32F405 UI
  ILI9341 display    <--------- SPI1 + CS/DC/reset/backlight GPIO
@@ -17,6 +24,11 @@
 ```
 
 ## 1. MCU clock tree
+
+Sources: [`SystemClock_Config()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L161),
+[`HSE_VALUE` and HAL clock configuration](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Inc/stm32f4xx_hal_conf.h#L98),
+[`HAL_RCC_GetClockConfig()` / clock calculations](https://github.com/quicr/hactar/blob/main/firmware/ui/Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_rcc.c#L1058),
+and [RCC register definitions](https://github.com/quicr/hactar/blob/main/firmware/ui/Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f405xx.h#L9137).
 
 | Register field / setting | Configured value | Field encoding |
 | --- | --- | --- |
@@ -60,6 +72,12 @@ APB2: prescaler = 2 → TIMxCLK = 2 × (168 MHz / 2) = 168 MHz
 
 ## 2. Display: ILI9341 on SPI1
 
+Sources: [`MX_SPI1_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L327),
+[`MX_DMA_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L673),
+[`HAL_SPI_MspInit()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/stm32f4xx_hal_msp.c#L421),
+[ILI9341 driver](https://github.com/quicr/hactar/blob/main/firmware/ui/src/graphics/ili9341.cc#L38), and
+[screen transfers](https://github.com/quicr/hactar/blob/main/firmware/ui/src/screen.cc#L203).
+
 | Role | Pin / configuration |
 | --- | --- |
 | SCK | PA5 - AF5 |
@@ -95,6 +113,12 @@ APB2: prescaler = 2 → TIMxCLK = 2 × (168 MHz / 2) = 168 MHz
 
 ## 3. I2C1 bus: ES8311 control & EEPROM
 
+Sources: [`MX_I2C1_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L233),
+[`HAL_I2C_MspInit()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/stm32f4xx_hal_msp.c#L153),
+[codec control driver](https://github.com/quicr/hactar/blob/main/firmware/ui/src/audio_chip.cc#L25),
+[EEPROM driver](https://github.com/quicr/hactar/blob/main/firmware/ui/inc/m24c02_eeprom.hh#L9), and
+[persistent configuration layout](https://github.com/quicr/hactar/blob/main/firmware/ui/inc/config_storage.hh#L14).
+
 | Signal | UI pin | Configuration |
 | --- | --- | --- |
 | SCL | PB6 (`UI_SCL1`) | AF4, open drain, no internal pull-up |
@@ -113,10 +137,18 @@ APB2: prescaler = 2 → TIMxCLK = 2 × (168 MHz / 2) = 168 MHz
 - Transfers: **blocking HAL transmit/receive**.
 - DMA: **not configured**.
 
-| Device | 7-bit address | HAL address |
-| --- | --- | --- |
-| ES8311 | `0x18` | `0x30` (`0x18 << 1`) |
-| M24C02 EEPROM | `0x50` | `0xA0` (`0x50 << 1`) |
+### I2C device addresses
+
+Both devices share **I2C1**. The firmware passes the **7-bit device address shifted
+left by one bit** to HAL; HAL sets the read/write bit for each transfer.
+
+| Device | 7-bit address | Address passed to HAL | Wire address byte (write / read) | Source |
+| --- | --- | --- | --- | --- |
+| ES8311 codec | `0x18` | `0x30` (`0x18 << 1`) | `0x30` / `0x31` | [`Es8311_I2c_Address`](https://github.com/quicr/hactar/blob/main/firmware/ui/inc/audio_chip.hh#L78) |
+| M24C02 EEPROM | `0x50` | `0xA0` (`0x50 << 1`) | `0xA0` / `0xA1` | [`Device_Addr`](https://github.com/quicr/hactar/blob/main/firmware/ui/inc/m24c02_eeprom.hh#L180) |
+
+The configured own addresses (`0x00` / `0x00`) above are STM32 peripheral settings,
+not the addresses used to access these devices.
 
 - EEPROM capacity: **256 bytes**.
 - EEPROM driver page size: **16 bytes**.
@@ -124,6 +156,13 @@ APB2: prescaler = 2 → TIMxCLK = 2 × (168 MHz / 2) = 168 MHz
 - Version offset: **0**; SFrame key offset: **16**, key length: **16 bytes**.
 
 ## 4. Audio: ES8311 on I2S3 / I2S3ext
+
+Sources: [`MX_I2S3_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L267),
+[`HAL_I2S_MspInit()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/stm32f4xx_hal_msp.c#L221),
+[`AudioChip::InitClockManager()`](https://github.com/quicr/hactar/blob/main/firmware/ui/src/audio_chip.cc#L241),
+[`AudioChip::InitSerialData()`](https://github.com/quicr/hactar/blob/main/firmware/ui/src/audio_chip.cc#L282),
+[audio constants](https://github.com/quicr/hactar/blob/main/firmware/shared/include/constants.hh#L6), and the
+[ES8311 datasheet](https://github.com/quicr/hactar/blob/main/hardware/datasheets/es8311-ds.pdf).
 
 | Signal | UI pin | Direction | Interface |
 | --- | --- | --- | --- |
@@ -169,6 +208,13 @@ APB2: prescaler = 2 → TIMxCLK = 2 × (168 MHz / 2) = 168 MHz
 
 ## 5. Management MCU
 
+Sources: [`MX_USART1_UART_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L609),
+[`MX_GPIO_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L713),
+[`HAL_UART_MspInit()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/stm32f4xx_hal_msp.c#L725),
+[MGMT serial binding](https://github.com/quicr/hactar/blob/main/firmware/ui/src/app_main.cc#L90),
+[serial DMA adapter](https://github.com/quicr/hactar/blob/main/firmware/ui/src/serial.cc#L24), and
+[UI–MGMT protocol](https://github.com/quicr/hactar/blob/main/firmware/shared/include/ui_mgmt_link.h#L5).
+
 - Peripheral: **USART1**, APB2.
 - Baud: **1,000,000**.
 - Format: **8E1**.
@@ -189,6 +235,16 @@ APB2: prescaler = 2 → TIMxCLK = 2 × (168 MHz / 2) = 168 MHz
 
 ## 6. Network MCU
 
+Sources: [`MX_USART2_UART_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L642),
+[`MX_GPIO_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L713),
+[`HAL_UART_MspInit()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/stm32f4xx_hal_msp.c#L725),
+[NET serial binding](https://github.com/quicr/hactar/blob/main/firmware/ui/src/app_main.cc#L83),
+[`AudioCallback()`](https://github.com/quicr/hactar/blob/main/firmware/ui/src/app_main.cc#L326),
+[IRQ handlers](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/stm32f4xx_it.c#L233), and
+[UI–NET protocol](https://github.com/quicr/hactar/blob/main/firmware/shared/include/ui_net_link.hh#L12).
+The proposed UI_READY timer mapping is described in
+[the reconstruction reference](https://github.com/quicr/hactar/blob/main/firmware/ui/docs/ui-peripherals-agents.md#L43).
+
 - Peripheral: **USART2**, APB1.
 - Baud: **460,800**.
 - Format: **8N1**.
@@ -206,6 +262,15 @@ APB2: prescaler = 2 → TIMxCLK = 2 × (168 MHz / 2) = 168 MHz
 | NET_READY | PC3 - rising-edge EXTI input, no pull; EXTI3 NVIC/handler not configured |
 
 ## 7. Keyboard, buttons, and headset
+
+Sources: [pin definitions](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Inc/main.h#L72),
+[`MX_GPIO_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L713),
+[`MX_TIM2_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L365),
+[`MX_TIM6_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L571),
+[keyboard and button instances](https://github.com/quicr/hactar/blob/main/firmware/ui/src/app_main.cc#L140),
+[polling callbacks](https://github.com/quicr/hactar/blob/main/firmware/ui/src/app_main.cc#L602),
+[keyboard scanning](https://github.com/quicr/hactar/blob/main/firmware/ui/src/keyboard.cc#L24), and
+[button debounce / repeat logic](https://github.com/quicr/hactar/blob/main/firmware/ui/src/button.cc#L28).
 
 ### Keyboard matrix
 
@@ -245,6 +310,11 @@ APB2: prescaler = 2 → TIMxCLK = 2 × (168 MHz / 2) = 168 MHz
 
 ## 8. RGB LED
 
+Sources: [`MX_TIM3_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L410),
+[`HAL_TIM_MspPostInit()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/stm32f4xx_hal_msp.c#L610),
+[LED helpers](https://github.com/quicr/hactar/blob/main/firmware/ui/src/led_control.cc#L25), and the
+[proposed timer reassignment](https://github.com/quicr/hactar/blob/main/firmware/ui/docs/ui-peripherals-agents.md#L43).
+
 | Color | Pin | Timer channel |
 | --- | --- | --- |
 | Red | PC6 | TIM3_CH1 |
@@ -256,6 +326,14 @@ APB2: prescaler = 2 → TIMxCLK = 2 × (168 MHz / 2) = 168 MHz
 - Timer update rate: **5 kHz**; one-pulse mode **disabled** (proposed).
 
 ## 9. Timer assignments — proposed
+
+Sources: [`MX_TIM2_Init()` through `MX_TIM6_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L365)
+for baseline prescalers and periods;
+[`AudioCallback()`](https://github.com/quicr/hactar/blob/main/firmware/ui/src/app_main.cc#L326) /
+[`HAL_TIM_PeriodElapsedCallback()`](https://github.com/quicr/hactar/blob/main/firmware/ui/src/app_main.cc#L602)
+for current runtime use; and the
+[current-versus-proposed assignment table](https://github.com/quicr/hactar/blob/main/firmware/ui/docs/ui-peripherals-agents.md#L43)
+for the TIM3/TIM4 reassignment and TIM5 LED-side-effect removal below.
 
 - Timers: **TIM2–TIM6, APB1**.
 - Counter mode: **up**.
@@ -304,10 +382,20 @@ Update period   = (PSC + 1) × (ARR + 1) / TIMxCLK
 - IRQ subpriorities: **0**.
 - SPI1, SPI3, USART1, USART2, TIM2–TIM6 peripheral IRQ priorities: **0**.
 
-Source: [`stm32f4xx_hal_msp.c`](../Core/Src/stm32f4xx_hal_msp.c),
-[`MX_DMA_Init()`](../Core/Src/main.c), [`stm32f4xx_it.c`](../Core/Src/stm32f4xx_it.c).
+Source: [`stm32f4xx_hal_msp.c`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/stm32f4xx_hal_msp.c#L221),
+[`MX_DMA_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L673),
+[`stm32f4xx_it.c`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/stm32f4xx_it.c#L233).
 
 ## 11. Internal peripherals and debug
+
+Sources: [`MX_CRC_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L207),
+[`MX_RNG_Init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L301),
+[startup initialization](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/main.c#L127),
+[`HAL_CRC_MspInit()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/stm32f4xx_hal_msp.c#L108),
+[`HAL_RNG_MspInit()`](https://github.com/quicr/hactar/blob/main/firmware/ui/Core/Src/stm32f4xx_hal_msp.c#L376),
+[`cmox_ll_init()`](https://github.com/quicr/hactar/blob/main/firmware/ui/src/protector.cc#L112),
+[MGMT battery/USB message handling](https://github.com/quicr/hactar/blob/main/firmware/ui/src/link_packet_handler.cc#L640), and the
+[EV19.2 UI schematic](https://github.com/quicr/hactar/blob/main/hardware/ev19.2/ui.kicad_sch#L1).
 
 - CRC: **initialized**, internal, cryptographic integration enabled.
 - RNG: **initialized**, internal, **48 MHz** clock.
