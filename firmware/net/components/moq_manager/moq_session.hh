@@ -9,7 +9,7 @@
 #include <quicr/client.h>
 #else
 #include <quicr/log.h>
-#include <quicr/session_callbacks.h>
+#include <quicr/session.h>
 #endif
 #include <atomic>
 #include <memory>
@@ -71,7 +71,7 @@ private:
     std::atomic<quicr::Logger::Level> min_level;
 };
 
-class SessionCallbacks : public quicr::Session::ClientCallbacks
+class SessionCallbacks : public quicr::Session::Callbacks
 {
     SessionCallbacks(Serial& ui_layer,
                      std::vector<std::shared_ptr<TrackReader>>& readers,
