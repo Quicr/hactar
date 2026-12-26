@@ -208,7 +208,7 @@ void HandleNetLinkPackets(Serial& net_serial,
             }
 
             const uint8_t moq_status = packet->payload.data()[0];
-            UI_LOG_INFO("wifi status from net %d", moq_status);
+            UI_LOG_INFO("moq status from net %d", moq_status);
 
             screen.DrawIcon(Screen::IconType::Moq, moq_status);
             break;
