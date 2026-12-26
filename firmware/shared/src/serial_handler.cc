@@ -53,7 +53,16 @@ void SerialHandler::Write(const uint8_t data, const bool end_frame)
 
 void SerialHandler::Write(const link_packet_t& packet, const bool end_frame)
 {
-    Write(packet.PacketData(), end_frame);
+#ifdef PLATFORM_ESP
+    std::lock_guard<std::mutex> _(write_mux);
+#endif
+
+    // The type and length are big-endian on the wire.
+    const auto header = packet.WireHeader();
+    TLVWrite(header.data(), header.size());
+    TLVWrite(packet.payload.data(), packet.length);
+
+    StartTransmit();
 }
 
 void SerialHandler::Write(std::span<const uint8_t> data, const bool end_frame)
@@ -69,6 +78,11 @@ void SerialHandler::Write(const uint8_t* data, const uint16_t size, const bool e
 
     TLVWrite(data, size);
 
+    StartTransmit();
+}
+
+void SerialHandler::StartTransmit()
+{
     if (unsent > tx_buff_sz)
     {
         // TODO ERROR
@@ -205,6 +219,11 @@ link_packet_t* SerialHandler::TLVRead()
         if (bytes_read < link_packet_t::Header_Size)
         {
             continue;
+        }
+
+        if (bytes_read == link_packet_t::Header_Size)
+        {
+            packet->DecodeWireHeader();
         }
 
         if (bytes_read >= link_packet_t::Header_Size + packet->length)

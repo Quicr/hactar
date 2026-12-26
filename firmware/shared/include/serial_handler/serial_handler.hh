@@ -72,6 +72,7 @@ protected:
     void UpdateRx(const uint16_t num_recv);
     bool UpdateTx();
     bool PrepTransmit();
+    void StartTransmit();
 
     link_packet_t* TLVRead();
 
