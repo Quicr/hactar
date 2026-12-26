@@ -493,8 +493,8 @@ void MgmtLinkHandler::LinkPacketTask(void* arg)
             {
                 const uint8_t get_blaster[3] = {
                     handler->diagnostics.blaster.enabled,
-                    static_cast<uint8_t>(handler->diagnostics.blaster.packet_size & 0xFF),
                     static_cast<uint8_t>(handler->diagnostics.blaster.packet_size >> 8),
+                    static_cast<uint8_t>(handler->diagnostics.blaster.packet_size & 0xFF),
                 };
 
                 handler->serial.Reply(
@@ -515,8 +515,8 @@ void MgmtLinkHandler::LinkPacketTask(void* arg)
 
                 handler->diagnostics.blaster.enabled = packet->payload[0];
 
-                const int16_t packet_size = (static_cast<uint16_t>(packet->payload[1]) & 0xFF)
-                                          | (static_cast<uint16_t>(packet->payload[2] << 8));
+                const int16_t packet_size = (static_cast<uint16_t>(packet->payload[1]) << 8)
+                                          | static_cast<uint16_t>(packet->payload[2]);
 
                 if (packet_size > 0)
                 {
@@ -553,10 +553,13 @@ void MgmtLinkHandler::LinkPacketTask(void* arg)
             {
                 handler->config.user_id.Load();
                 const uint64_t user_id = handler->config.user_id;
-                handler->serial.Reply(
-                    static_cast<uint16_t>(NetToCtl::UserId),
-                    std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(&user_id),
-                                             sizeof(user_id)));
+                uint8_t buf[sizeof(user_id)];
+                for (size_t i = 0; i < sizeof(buf); ++i)
+                {
+                    buf[i] = static_cast<uint8_t>(user_id >> (8 * (sizeof(buf) - 1 - i)));
+                }
+                handler->serial.Reply(static_cast<uint16_t>(NetToCtl::UserId),
+                                      std::span<const uint8_t>(buf, sizeof(buf)));
                 break;
             }
             case CtlToNet::SetUserId:
@@ -567,7 +570,10 @@ void MgmtLinkHandler::LinkPacketTask(void* arg)
                 }
 
                 uint64_t user_id = 0;
-                memcpy(&user_id, packet->payload.data(), sizeof(user_id));
+                for (size_t i = 0; i < sizeof(user_id); ++i)
+                {
+                    user_id = (user_id << 8) | packet->payload[i];
+                }
 
                 handler->config.user_id = user_id;
 
