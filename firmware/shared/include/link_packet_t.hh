@@ -63,10 +63,9 @@ struct link_packet_t
     {
         const uint8_t* raw = reinterpret_cast<const uint8_t*>(this) + Sync_Word_Size;
         const uint16_t wire_type = static_cast<uint16_t>((raw[0] << 8) | raw[1]);
-        const uint32_t wire_length = (static_cast<uint32_t>(raw[2]) << 24)
-                                   | (static_cast<uint32_t>(raw[3]) << 16)
-                                   | (static_cast<uint32_t>(raw[4]) << 8)
-                                   | static_cast<uint32_t>(raw[5]);
+        const uint32_t wire_length =
+            (static_cast<uint32_t>(raw[2]) << 24) | (static_cast<uint32_t>(raw[3]) << 16)
+            | (static_cast<uint32_t>(raw[4]) << 8) | static_cast<uint32_t>(raw[5]);
         type = wire_type;
         length = wire_length;
     }
