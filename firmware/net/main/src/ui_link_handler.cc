@@ -4,10 +4,11 @@
 #include "ui_moq_messages.hh"
 #include "ui_net_link.hh"
 #include <algorithm>
+#include <array>
 
 // TODO pass these messages on to the MoQ stack
 
-static void HandleMoqSetupChannel(std::span<const uint8_t> value)
+static void HandleMoqSetupChannel(Serial& ui_layer, std::span<const uint8_t> value)
 {
     const auto message = ui_moq::DecodeSetupChannel(value);
     if (!message)
@@ -21,9 +22,13 @@ static void HandleMoqSetupChannel(std::span<const uint8_t> value)
     static_assert(Max_Track_Text + 48 <= MAX_LOG_LENGTH);
     NET_LOG_INFO("MoqSetupChannel channel %d track %s", (int)message->channel_id,
                  ui_moq::TrackToString(*message, Max_Track_Text).c_str());
+
+    // TODO remove this test code: say the channel is ready without setting anything up
+    ui_layer.Reply(static_cast<uint16_t>(ui_net_link::NetToUi::MoqChannelStatus),
+                   ui_moq::EncodeChannelStatus(message->channel_id, ui_moq::ChannelState::Ready));
 }
 
-static void HandleMoqPublishObject(std::span<const uint8_t> value)
+static void HandleMoqPublishObject(Serial& ui_layer, std::span<const uint8_t> value)
 {
     const auto message = ui_moq::DecodePublishObject(value);
     if (!message)
@@ -40,9 +45,13 @@ static void HandleMoqPublishObject(std::span<const uint8_t> value)
         (int)message->id.channel_id, (unsigned long long)message->id.group_id,
         (unsigned long long)message->id.object_id, (int)payload.size(),
         Logger::to_hex(payload.data(), std::min(payload.size(), Max_Logged_Payload)).c_str());
+
+    // TODO remove this test code: say we got the object that UI just published
+    ui_layer.Reply(static_cast<uint16_t>(ui_net_link::NetToUi::MoqGotObject),
+                   ui_moq::EncodeGotObject(message->id));
 }
 
-static void HandleMoqGetObject(std::span<const uint8_t> value)
+static void HandleMoqGetObject(Serial& ui_layer, std::span<const uint8_t> value)
 {
     const auto id = ui_moq::DecodeGetObject(value);
     if (!id)
@@ -53,6 +62,13 @@ static void HandleMoqGetObject(std::span<const uint8_t> value)
 
     NET_LOG_INFO("MoqGetObject channel %d group %llu object %llu", (int)id->channel_id,
                  (unsigned long long)id->group_id, (unsigned long long)id->object_id);
+
+    // TODO remove this test code: send a made up object
+    static constexpr std::array<uint8_t, 5> Test_Payload = {'H', 'e', 'l', 'l', 'o'};
+    if (const auto object = ui_moq::EncodeObject(*id, Test_Payload))
+    {
+        ui_layer.Reply(static_cast<uint16_t>(ui_net_link::NetToUi::MoqObject), *object);
+    }
 }
 
 UiLinkHandler::UiLinkHandler(Serial& ui_layer,
@@ -160,19 +176,19 @@ void UiLinkHandler::LinkPacketTask(void* arg)
 
             if (packet->type == static_cast<uint16_t>(ui_net_link::UiToNet::MoqSetupChannel))
             {
-                HandleMoqSetupChannel({packet->payload.data(), packet->length});
+                HandleMoqSetupChannel(handler->ui_layer, {packet->payload.data(), packet->length});
                 continue;
             }
 
             if (packet->type == static_cast<uint16_t>(ui_net_link::UiToNet::MoqPublishObject))
             {
-                HandleMoqPublishObject({packet->payload.data(), packet->length});
+                HandleMoqPublishObject(handler->ui_layer, {packet->payload.data(), packet->length});
                 continue;
             }
 
             if (packet->type == static_cast<uint16_t>(ui_net_link::UiToNet::MoqGetObject))
             {
-                HandleMoqGetObject({packet->payload.data(), packet->length});
+                HandleMoqGetObject(handler->ui_layer, {packet->payload.data(), packet->length});
                 continue;
             }
 
