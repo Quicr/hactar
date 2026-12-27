@@ -1,7 +1,46 @@
 #include "ui_link_handler.hh"
 #include "net.hh"
 #include "net_mgmt_link.h"
+#include "ui_moq_messages.hh"
 #include "ui_net_link.hh"
+#include <algorithm>
+
+// TODO pass these messages on to the MoQ stack
+
+static void HandleMoqSetupChannel(std::span<const uint8_t> value)
+{
+    const auto message = ui_moq::DecodeSetupChannel(value);
+    if (!message)
+    {
+        NET_LOG_ERROR("Got invalid MoqSetupChannel, length %d", (int)value.size());
+        return;
+    }
+
+    // The logger can not take lines of more than MAX_LOG_LENGTH, so limit the name.
+    static constexpr size_t Max_Track_Text = 208;
+    static_assert(Max_Track_Text + 48 <= MAX_LOG_LENGTH);
+    NET_LOG_INFO("MoqSetupChannel channel %d track %s", (int)message->channel_id,
+                 ui_moq::TrackToString(*message, Max_Track_Text).c_str());
+}
+
+static void HandleMoqPublishObject(std::span<const uint8_t> value)
+{
+    const auto message = ui_moq::DecodePublishObject(value);
+    if (!message)
+    {
+        NET_LOG_ERROR("Got invalid MoqPublishObject, length %d", (int)value.size());
+        return;
+    }
+
+    // Only log the start of the payload, to keep the line short.
+    static constexpr size_t Max_Logged_Payload = 16;
+    const auto& payload = message->payload;
+    NET_LOG_INFO(
+        "MoqPublishObject channel %d group %llu object %llu payload length %d starts %s",
+        (int)message->channel_id, (unsigned long long)message->group_id,
+        (unsigned long long)message->object_id, (int)payload.size(),
+        Logger::to_hex(payload.data(), std::min(payload.size(), Max_Logged_Payload)).c_str());
+}
 
 UiLinkHandler::UiLinkHandler(Serial& ui_layer,
                              Serial& mgmt_layer,
@@ -90,12 +129,31 @@ void UiLinkHandler::LinkPacketTask(void* arg)
 
         while (auto packet = handler->ui_layer.Read())
         {
+            // A length close to the largest uint32_t gets past the check in Read
+            if (packet->length > packet->payload.size())
+            {
+                NET_LOG_ERROR("Got packet type %d with bad length", (int)packet->type);
+                continue;
+            }
+
             if (packet->type == static_cast<uint16_t>(ui_net_link::UiToNet::CircularPing))
             {
                 // Forward to MGMT for circular path: MGMT -> UI -> NET -> MGMT
                 handler->mgmt_layer.Reply(
                     static_cast<uint16_t>(NetToCtl::CircularPing),
                     std::span<const uint8_t>(packet->payload.data(), packet->length));
+                continue;
+            }
+
+            if (packet->type == static_cast<uint16_t>(ui_net_link::UiToNet::MoqSetupChannel))
+            {
+                HandleMoqSetupChannel({packet->payload.data(), packet->length});
+                continue;
+            }
+
+            if (packet->type == static_cast<uint16_t>(ui_net_link::UiToNet::MoqPublishObject))
+            {
+                HandleMoqPublishObject({packet->payload.data(), packet->length});
                 continue;
             }
 
