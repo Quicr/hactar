@@ -200,7 +200,7 @@ void HandleNetLinkPackets(Serial& net_serial,
             screen.DrawIcon(Screen::IconType::Wifi, wifi_status);
             break;
         }
-        case ui_net_link::NetToUi::MoqStatus:
+        case ui_net_link::NetToUi::MoqRelayStatus:
         {
             if (packet->length < 1)
             {

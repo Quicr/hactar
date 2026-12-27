@@ -59,7 +59,7 @@ void Session::StatusChanged(Status status)
     }
 
     link_packet_t packet;
-    packet.type = static_cast<uint16_t>(ui_net_link::NetToUi::MoqStatus);
+    packet.type = static_cast<uint16_t>(ui_net_link::NetToUi::MoqRelayStatus);
     packet.length = 1;
     packet.payload[0] = status == Status::kReady;
     ui_layer.Write(packet);
@@ -117,7 +117,7 @@ void SessionCallbacks::StatusChanged(const std::shared_ptr<quicr::Session>& sess
     }
 
     link_packet_t packet;
-    packet.type = static_cast<uint16_t>(ui_net_link::NetToUi::MoqStatus);
+    packet.type = static_cast<uint16_t>(ui_net_link::NetToUi::MoqRelayStatus);
     packet.length = 1;
     packet.payload[0] = status == quicr::Session::Status::kReady;
     ui_layer.Write(packet);

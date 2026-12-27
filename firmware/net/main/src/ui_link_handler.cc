@@ -1,7 +1,75 @@
 #include "ui_link_handler.hh"
 #include "net.hh"
 #include "net_mgmt_link.h"
+#include "ui_moq_messages.hh"
 #include "ui_net_link.hh"
+#include <algorithm>
+#include <array>
+
+// TODO pass these messages on to the MoQ stack
+
+static void HandleMoqSetupChannel(Serial& ui_layer, std::span<const uint8_t> value)
+{
+    const auto message = ui_moq::DecodeSetupChannel(value);
+    if (!message)
+    {
+        NET_LOG_ERROR("Got invalid MoqSetupChannel, length %d", (int)value.size());
+        return;
+    }
+
+    // The logger can not take lines of more than MAX_LOG_LENGTH, so limit the name.
+    static constexpr size_t Max_Track_Text = 208;
+    static_assert(Max_Track_Text + 48 <= MAX_LOG_LENGTH);
+    NET_LOG_INFO("MoqSetupChannel channel %d track %s", (int)message->channel_id,
+                 ui_moq::TrackToString(*message, Max_Track_Text).c_str());
+
+    // TODO remove this test code: say the channel is ready without setting anything up
+    ui_layer.Reply(static_cast<uint16_t>(ui_net_link::NetToUi::MoqChannelStatus),
+                   ui_moq::EncodeChannelStatus(message->channel_id, ui_moq::ChannelState::Ready));
+}
+
+static void HandleMoqPublishObject(Serial& ui_layer, std::span<const uint8_t> value)
+{
+    const auto message = ui_moq::DecodePublishObject(value);
+    if (!message)
+    {
+        NET_LOG_ERROR("Got invalid MoqPublishObject, length %d", (int)value.size());
+        return;
+    }
+
+    // Only log the start of the payload, to keep the line short.
+    static constexpr size_t Max_Logged_Payload = 16;
+    const auto& payload = message->payload;
+    NET_LOG_INFO(
+        "MoqPublishObject channel %d group %llu object %llu payload length %d starts %s",
+        (int)message->id.channel_id, (unsigned long long)message->id.group_id,
+        (unsigned long long)message->id.object_id, (int)payload.size(),
+        Logger::to_hex(payload.data(), std::min(payload.size(), Max_Logged_Payload)).c_str());
+
+    // TODO remove this test code: say we got the object that UI just published
+    ui_layer.Reply(static_cast<uint16_t>(ui_net_link::NetToUi::MoqGotObject),
+                   ui_moq::EncodeGotObject(message->id));
+}
+
+static void HandleMoqGetObject(Serial& ui_layer, std::span<const uint8_t> value)
+{
+    const auto id = ui_moq::DecodeGetObject(value);
+    if (!id)
+    {
+        NET_LOG_ERROR("Got invalid MoqGetObject, length %d", (int)value.size());
+        return;
+    }
+
+    NET_LOG_INFO("MoqGetObject channel %d group %llu object %llu", (int)id->channel_id,
+                 (unsigned long long)id->group_id, (unsigned long long)id->object_id);
+
+    // TODO remove this test code: send a made up object
+    static constexpr std::array<uint8_t, 5> Test_Payload = {'H', 'e', 'l', 'l', 'o'};
+    if (const auto object = ui_moq::EncodeObject(*id, Test_Payload))
+    {
+        ui_layer.Reply(static_cast<uint16_t>(ui_net_link::NetToUi::MoqObject), *object);
+    }
+}
 
 UiLinkHandler::UiLinkHandler(Serial& ui_layer,
                              Serial& mgmt_layer,
@@ -90,12 +158,37 @@ void UiLinkHandler::LinkPacketTask(void* arg)
 
         while (auto packet = handler->ui_layer.Read())
         {
+            // A length close to the largest uint32_t gets past the check in Read
+            if (packet->length > packet->payload.size())
+            {
+                NET_LOG_ERROR("Got packet type %d with bad length", (int)packet->type);
+                continue;
+            }
+
             if (packet->type == static_cast<uint16_t>(ui_net_link::UiToNet::CircularPing))
             {
                 // Forward to MGMT for circular path: MGMT -> UI -> NET -> MGMT
                 handler->mgmt_layer.Reply(
                     static_cast<uint16_t>(NetToCtl::CircularPing),
                     std::span<const uint8_t>(packet->payload.data(), packet->length));
+                continue;
+            }
+
+            if (packet->type == static_cast<uint16_t>(ui_net_link::UiToNet::MoqSetupChannel))
+            {
+                HandleMoqSetupChannel(handler->ui_layer, {packet->payload.data(), packet->length});
+                continue;
+            }
+
+            if (packet->type == static_cast<uint16_t>(ui_net_link::UiToNet::MoqPublishObject))
+            {
+                HandleMoqPublishObject(handler->ui_layer, {packet->payload.data(), packet->length});
+                continue;
+            }
+
+            if (packet->type == static_cast<uint16_t>(ui_net_link::UiToNet::MoqGetObject))
+            {
+                HandleMoqGetObject(handler->ui_layer, {packet->payload.data(), packet->length});
                 continue;
             }
 
