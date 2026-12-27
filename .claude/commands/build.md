@@ -32,7 +32,7 @@ Then activate and build:
 
 ```bash
 cd "$REPO_ROOT"
-source ~/esp-idf/export.sh   # activates ESP-IDF v5.5.3 for this session (idf-get is a shell alias and won't work in subshells)
+source ~/esp-idf/export.sh   # activates ESP-IDF v5.5.7 for this session (idf-get is a shell alias and won't work in subshells)
 make all
 ```
 

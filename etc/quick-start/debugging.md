@@ -99,7 +99,7 @@ For an ESP-Prog, connect its JTAG interface to the following board nets:
 Use 3.3 V signaling and the connector/test points for your board revision.
 The ESP32-S3 must route JTAG to these GPIOs: by default it routes JTAG to the
 built-in USB controller. Check the device's existing eFuse/strap configuration
-against Espressif's [external JTAG setup](https://docs.espressif.com/projects/esp-idf/en/v5.5.3/esp32s3/api-guides/jtag-debugging/configure-other-jtag.html).
+against Espressif's [external JTAG setup](https://docs.espressif.com/projects/esp-idf/en/v5.5.7/esp32s3/api-guides/jtag-debugging/configure-other-jtag.html).
 The documented `DIS_USB_JTAG` or `STRAP_JTAG_SEL` eFuse changes are irreversible;
 connecting an external probe alone does not switch this routing.
 

@@ -152,7 +152,7 @@ Any and all instructions for Debian will work on WSL and is recommended you foll
 ### Firmware Technologies
 - [Rust](https://www.rust-lang.org/tools/install) (for MGMT chip and CTL tool)
 - [GNU arm-none-eabi](https://developer.arm.com/downloads/-/gnu-rm) (for UI chip)
-- [ESP-IDF v5.5.3](https://docs.espressif.com/projects/esp-idf/en/v5.5.3/esp32/get-started/index.html) (for NET chip)
+- [ESP-IDF v5.5.7](https://docs.espressif.com/projects/esp-idf/en/v5.5.7/esp32/get-started/index.html) (for NET chip)
 - [STM32 CubeMX](https://www.st.com/en/development-tools/stm32cubemx.html)
 
 The Firmware is split into 3 categories. Management, User Interface, and Network.
@@ -502,12 +502,12 @@ This project leverages the usage of the ESP-IDF Library for the network chip.
 
 The following tools are used for the Network.
 - [Make](#make) \[required]
-- [esp-idf v5.5.3](#esp-idf) \[required]
+- [esp-idf v5.5.7](#esp-idf) \[required]
 
 ##### ESP IDF
 
-- [Debian](https://docs.espressif.com/projects/esp-idf/en/v5.5.3/esp32/get-started/linux-macos-setup.html)
-- [MacOS](https://docs.espressif.com/projects/esp-idf/en/v5.5.3/esp32/get-started/linux-macos-setup.html)
+- [Debian](https://docs.espressif.com/projects/esp-idf/en/v5.5.7/esp32/get-started/linux-macos-setup.html)
+- [MacOS](https://docs.espressif.com/projects/esp-idf/en/v5.5.7/esp32/get-started/linux-macos-setup.html)
 
 ## Software 
 
@@ -553,7 +553,7 @@ python main.py monitor --port=/dev/ttyUSB0
 - USB-C Cable
 - [Rust](https://www.rust-lang.org/tools/install) with `thumbv6m-none-eabi` target
 - arm-none-eabi toolchain (for UI chip)
-- ESP-IDF v5.5.3 (for NET chip)
+- ESP-IDF v5.5.7 (for NET chip)
 - make
 
 Install Rust target for MGMT:

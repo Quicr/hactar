@@ -84,7 +84,7 @@ parse_options() {
 }
 
 install_esp_idf() {
-    local expected_tag=v5.5.3
+    local expected_tag=v5.5.7
     local origin head_commit tag_commit
 
     step "ESP-IDF $expected_tag: preparing SDK checkout"
