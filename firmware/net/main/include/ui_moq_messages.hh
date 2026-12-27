@@ -25,7 +25,7 @@ static constexpr size_t Max_Payload_Size = 200;
 static constexpr size_t Max_Namespace_Fields = 32;
 
 // UiToNet::MoqSetupChannel. After this, channel_id is shorthand for the full track name.
-// There is no reply to this.
+// NET subscribes to the track, and sends a MoqChannelStatus each time the state changes.
 //   channel id (2), number of track namespace fields (1),
 //   for each field: length (2) and bytes, track name: length (2) and bytes
 struct SetupChannel

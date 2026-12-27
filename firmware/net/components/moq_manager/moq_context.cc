@@ -13,7 +13,7 @@ MoqContext::MoqContext(Serial& ui_layer, const Runtime& runtime, const Diagnosti
 #if HACTAR_LEGACY_LIBQUICR
     session(nullptr)
 #else
-    callbacks(moq::SessionCallbacks::Create(ui_layer, readers, writers, tracks_mutex)),
+    callbacks(moq::SessionCallbacks::Create(ui_layer, readers, writers, channels, tracks_mutex)),
     session_mgr(moq::NetLogger::Get())
 #endif
 {
@@ -34,15 +34,33 @@ bool MoqContext::Connect(const quicr::ClientConfig& config)
         }
     }
 
-    session = std::make_shared<moq::Session>(config, ui_layer, readers, writers, tracks_mutex);
+    auto new_session =
+        std::make_shared<moq::Session>(config, ui_layer, readers, writers, channels, tracks_mutex);
+    {
+        std::lock_guard lock(tracks_mutex);
+        session.swap(new_session);
+    }
+    new_session.reset();
     const auto status = session->Connect();
     return status == moq::Session::Status::kConnecting
         || status == moq::Session::Status::kPendingServerSetup
         || status == moq::Session::Status::kReady;
 #else
     auto connect = std::async(std::launch::async, [&] {
-        weak_session = session_mgr.Connect(config, callbacks);
-        return !weak_session.expired();
+        const auto new_session = session_mgr.Connect(config, callbacks);
+
+        std::lock_guard lock(tracks_mutex);
+        weak_session = new_session;
+        const auto session = new_session.lock();
+        if (session && session->GetStatus() == quicr::Session::Status::kReady)
+        {
+            // For channels that were set up after the session was ready, but before this
+            for (const auto& [_, channel] : channels)
+            {
+                moq::SubscribeChannel(*session, channel);
+            }
+        }
+        return session != nullptr;
     });
     return connect.get();
 #endif
@@ -74,6 +92,16 @@ void MoqContext::Disconnect()
             {
                 session->UnpublishTrack(writer);
             }
+        }
+
+        for (auto& [channel_id, channel] : channels)
+        {
+            // Start again with a new one, that waits for the next session
+            channel->Detach();
+            session->UnsubscribeTrack(channel);
+            channel =
+                std::make_shared<moq::Channel>(channel->GetFullTrackName(), channel_id, ui_layer);
+            channel->ReportState();
         }
     }
 
@@ -146,6 +174,50 @@ void MoqContext::UpdateChannelTracks(ConfigState& config)
 
     CreateWriteTrack("channel", config.chat_channel_ns, lang, "ascii", config);
     CreateReadTrack("channel", config.chat_channel_ns, lang, "ascii");
+}
+
+void MoqContext::SetupChannel(const uint16_t channel_id,
+                              const quicr::FullTrackName& full_track_name)
+{
+    std::lock_guard lock(tracks_mutex);
+#if HACTAR_LEGACY_LIBQUICR
+    using Session = moq::Session;
+#else
+    using Session = quicr::Session;
+    const auto session = weak_session.lock();
+#endif
+    const bool ready = session && session->GetStatus() == Session::Status::kReady;
+
+    auto& channel = channels[channel_id];
+    // UI sets up its channels again each time that the relay connects, so this can be the same one
+    const bool reuse = channel && !channel->HasFailed()
+                    && channel->GetFullTrackName().name_space == full_track_name.name_space
+                    && channel->GetFullTrackName().name == full_track_name.name;
+    if (!reuse)
+    {
+        if (channel)
+        {
+            channel->Detach();
+            if (ready)
+            {
+                try
+                {
+                    session->UnsubscribeTrack(channel);
+                }
+                catch (const std::exception& ex)
+                {
+                    NET_LOG_ERROR("Channel %d unsubscribe failed: %s", (int)channel_id, ex.what());
+                }
+            }
+        }
+        channel = std::make_shared<moq::Channel>(full_track_name, channel_id, ui_layer);
+    }
+
+    channel->ReportState();
+    if (ready)
+    {
+        moq::SubscribeChannel(*session, channel);
+    }
 }
 
 void MoqContext::PushAudioFrame(uint8_t channel_id,
