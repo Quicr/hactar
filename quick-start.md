@@ -15,7 +15,7 @@ bash etc/quick-start/ubuntu_quick_start.sh
 bash etc/quick-start/macos_quick_start.sh
 ```
 
-Both scripts install ESP-IDF **v5.5.3** in `$HOME/esp-idf`, Rust via rustup (if
+Both scripts install ESP-IDF **v5.5.7** in `$HOME/esp-idf`, Rust via rustup (if
 needed), and the prerequisites for Link's CLI, firmware, and web builds:
 
 - Stable Rust, including `rustfmt` and Clippy
@@ -33,7 +33,7 @@ The scripts update the stable Rust toolchain and stop on installation errors.
 Run either script with `--help` for options.
 
 - **ESP-IDF location:** use `--esp_idf_install_path "/path/to/esp-idf"` to choose
-  another installation directory. An existing checkout must be at v5.5.3.
+  another installation directory. An existing checkout must be at v5.5.7.
 - **All yes:** both scripts accept `-y`, `--yes`, `--all_yes`, or `--all-yes` to
   accept apt confirmations on Ubuntu and request noninteractive Homebrew setup
   on macOS. Sudo authentication may still be required.
@@ -70,7 +70,7 @@ source "$HOME/.bashrc"
 source "$HOME/.bash_profile"
 ```
 
-Run `idf-get` to activate ESP-IDF v5.5.3 before building Hactar's NET firmware.
+Run `idf-get` to activate ESP-IDF v5.5.7 before building Hactar's NET firmware.
 To check that the alias is loaded, run `alias idf-get`. If it reports an unknown
 alias, reload the appropriate file above. You can also activate ESP-IDF directly
 with `source "$HOME/esp-idf/export.sh"` (use your custom SDK path if applicable).

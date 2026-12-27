@@ -25,7 +25,7 @@ Set REPO_ROOT to that path.
 Run each check below. If a check fails, run the corresponding fix, then re-check before
 continuing.
 
-### 2a. ESP-IDF at v5.5.3
+### 2a. ESP-IDF at v5.5.7
 
 ```bash
 git -C "$HOME/esp-idf" describe --tags 2>/dev/null || echo "MISSING"
@@ -37,7 +37,7 @@ git -C "$HOME/esp-idf" describe --tags 2>/dev/null || echo "MISSING"
 - If `~/esp-idf` exists at a different version:
   ```bash
   git -C ~/esp-idf fetch --tags
-  git -C ~/esp-idf checkout v5.5.3
+  git -C ~/esp-idf checkout v5.5.7
   git -C ~/esp-idf submodule update --init --recursive --jobs 8
   ```
   Then re-run the ESP-IDF installer (see 2c).

@@ -206,7 +206,7 @@ jobs:
     permissions:
       contents: write
     container:
-      image: espressif/idf:v5.5.3
+      image: espressif/idf:v5.5.7
     steps:
     - uses: actions/checkout@v4
       with:
