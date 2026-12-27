@@ -14,7 +14,7 @@ Session::Session(const quicr::ClientConfig& config,
                  Serial& ui_layer,
                  std::vector<std::shared_ptr<TrackReader>>& readers,
                  std::vector<std::shared_ptr<TrackWriter>>& writers,
-                 std::map<uint16_t, std::shared_ptr<Channel>>& channels,
+                 std::map<uint16_t, ChannelTracks>& channels,
                  std::mutex& tracks_mutex) :
     quicr::Client(config),
     ui_layer(ui_layer),
@@ -48,9 +48,9 @@ void Session::StatusChanged(Status status)
             }
         }
 
-        for (const auto& [_, channel] : channels)
+        for (auto& [_, tracks] : channels)
         {
-            SubscribeChannel(*this, channel);
+            ConnectChannel(*this, tracks);
         }
         gpio_set_level(NET_LED_G, 1);
         gpio_set_level(NET_LED_B, 0);
@@ -77,7 +77,7 @@ void Session::StatusChanged(Status status)
 SessionCallbacks::SessionCallbacks(Serial& ui_layer,
                                    std::vector<std::shared_ptr<TrackReader>>& readers,
                                    std::vector<std::shared_ptr<TrackWriter>>& writers,
-                                   std::map<uint16_t, std::shared_ptr<Channel>>& channels,
+                                   std::map<uint16_t, ChannelTracks>& channels,
                                    std::mutex& tracks_mutex) :
     ui_layer(ui_layer),
     readers(readers),
@@ -111,9 +111,9 @@ void SessionCallbacks::StatusChanged(const std::shared_ptr<quicr::Session>& sess
             }
         }
 
-        for (const auto& [_, channel] : channels)
+        for (auto& [_, tracks] : channels)
         {
-            SubscribeChannel(*session, channel);
+            ConnectChannel(*session, tracks);
         }
         gpio_set_level(NET_LED_G, 1);
         gpio_set_level(NET_LED_B, 0);

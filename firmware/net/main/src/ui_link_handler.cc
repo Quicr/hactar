@@ -29,8 +29,8 @@ static void HandleMoqSetupChannel(MoqContext& moq_context, std::span<const uint8
     moq_context.SetupChannel(message->channel_id, full_track_name);
 }
 
-// TODO pass this message on to the MoQ stack
-static void HandleMoqPublishObject(Serial& ui_layer, std::span<const uint8_t> value)
+static void
+HandleMoqPublishObject(MoqContext& moq_context, Serial& ui_layer, std::span<const uint8_t> value)
 {
     const auto message = ui_moq::DecodePublishObject(value);
     if (!message)
@@ -47,6 +47,12 @@ static void HandleMoqPublishObject(Serial& ui_layer, std::span<const uint8_t> va
         (int)message->id.channel_id, (unsigned long long)message->id.group_id,
         (unsigned long long)message->id.object_id, (int)payload.size(),
         Logger::to_hex(payload.data(), std::min(payload.size(), Max_Logged_Payload)).c_str());
+
+    if (!moq_context.PublishObject(message->id.channel_id, message->id.group_id,
+                                   message->id.object_id, payload))
+    {
+        return;
+    }
 
     // TODO remove this test code: say we got the object that UI just published
     ui_layer.Reply(static_cast<uint16_t>(ui_net_link::NetToUi::MoqGotObject),
@@ -186,7 +192,8 @@ void UiLinkHandler::LinkPacketTask(void* arg)
 
             if (packet->type == static_cast<uint16_t>(ui_net_link::UiToNet::MoqPublishObject))
             {
-                HandleMoqPublishObject(handler->ui_layer, {packet->payload.data(), packet->length});
+                HandleMoqPublishObject(handler->moq_context, handler->ui_layer,
+                                       {packet->payload.data(), packet->length});
                 continue;
             }
 

@@ -31,7 +31,7 @@ public:
             Serial& ui_layer,
             std::vector<std::shared_ptr<TrackReader>>& readers,
             std::vector<std::shared_ptr<TrackWriter>>& writers,
-            std::map<uint16_t, std::shared_ptr<Channel>>& channels,
+            std::map<uint16_t, ChannelTracks>& channels,
             std::mutex& tracks_mutex);
 
     ~Session() override = default;
@@ -42,7 +42,7 @@ private:
     Serial& ui_layer;
     std::vector<std::shared_ptr<TrackReader>>& readers;
     std::vector<std::shared_ptr<TrackWriter>>& writers;
-    std::map<uint16_t, std::shared_ptr<Channel>>& channels;
+    std::map<uint16_t, ChannelTracks>& channels;
     std::mutex& tracks_mutex;
 };
 
@@ -81,7 +81,7 @@ class SessionCallbacks : public quicr::Session::Callbacks
     SessionCallbacks(Serial& ui_layer,
                      std::vector<std::shared_ptr<TrackReader>>& readers,
                      std::vector<std::shared_ptr<TrackWriter>>& writers,
-                     std::map<uint16_t, std::shared_ptr<Channel>>& channels,
+                     std::map<uint16_t, ChannelTracks>& channels,
                      std::mutex& tracks_mutex);
 
 public:
@@ -91,7 +91,7 @@ public:
     Create(Serial& ui_layer,
            std::vector<std::shared_ptr<TrackReader>>& readers,
            std::vector<std::shared_ptr<TrackWriter>>& writers,
-           std::map<uint16_t, std::shared_ptr<Channel>>& channels,
+           std::map<uint16_t, ChannelTracks>& channels,
            std::mutex& tracks_mutex)
     {
         return std::shared_ptr<SessionCallbacks>(
@@ -105,7 +105,7 @@ private:
     Serial& ui_layer;
     std::vector<std::shared_ptr<TrackReader>>& readers;
     std::vector<std::shared_ptr<TrackWriter>>& writers;
-    std::map<uint16_t, std::shared_ptr<Channel>>& channels;
+    std::map<uint16_t, ChannelTracks>& channels;
     std::mutex& tracks_mutex;
 };
 

@@ -108,3 +108,147 @@ void Channel::SendState()
     ui_layer.Reply(static_cast<uint16_t>(ui_net_link::NetToUi::MoqChannelStatus),
                    ui_moq::EncodeChannelStatus(channel_id, state));
 }
+
+// Chat text has to arrive, so use streams. The time to live can not be more than
+// time_queue_max_duration in the config of the transport.
+static constexpr uint8_t Publish_Priority = 2;
+static constexpr uint32_t Publish_Ttl_Ms = 5000;
+
+ChannelWriter::ChannelWriter(const quicr::FullTrackName& full_track_name,
+                             const uint16_t channel_id,
+                             const quicr::messages::Location largest_location) :
+#if HACTAR_LEGACY_LIBQUICR
+    PublishTrackHandler(full_track_name,
+                        quicr::TrackMode::kStream,
+                        Publish_Priority,
+                        Publish_Ttl_Ms,
+                        std::nullopt,
+                        largest_location),
+#else
+    PublishTrackHandler(full_track_name,
+                        quicr::TrackMode::kStream,
+                        Publish_Priority,
+                        Publish_Priority,
+                        Publish_Ttl_Ms,
+                        std::nullopt,
+                        largest_location),
+#endif
+    channel_id(channel_id),
+    published(false),
+    ended(false)
+{
+}
+
+void ChannelWriter::Push(const uint64_t group_id,
+                         const uint64_t object_id,
+                         std::span<const uint8_t> payload)
+{
+    {
+        std::lock_guard lock(mutex);
+        if (waiting.size() >= Max_Waiting)
+        {
+            NET_LOG_ERROR("Channel %d can not publish yet, dropped oldest object", (int)channel_id);
+            waiting.pop_front();
+        }
+        waiting.push_back({{group_id, object_id}, {payload.begin(), payload.end()}});
+    }
+    SendWaiting();
+}
+
+bool ChannelWriter::BeginPublish()
+{
+    return !published.exchange(true);
+}
+
+void ChannelWriter::End()
+{
+    ended = true;
+}
+
+bool ChannelWriter::HasEnded() const
+{
+    return ended;
+}
+
+std::shared_ptr<ChannelWriter> ChannelWriter::Renew()
+{
+    auto writer =
+        std::make_shared<ChannelWriter>(GetFullTrackName(), channel_id, GetLargestLocation());
+    std::lock_guard lock(mutex);
+    writer->waiting.swap(waiting);
+    return writer;
+}
+
+void ChannelWriter::StatusChanged(const Status status)
+{
+    NET_LOG_INFO("Channel %d publish status %d", (int)channel_id, (int)status);
+
+    switch (status)
+    {
+    case Status::kOk:
+    case Status::kNewGroupRequested:
+    case Status::kSubscriptionUpdated:
+        SendWaiting();
+        break;
+    case Status::kPendingAnnounceResponse:
+    case Status::kPendingPublishOk:
+    case Status::kPaused:
+    case Status::kNoSubscribers:
+        // Objects wait until the relay wants them
+        break;
+    default:
+        End();
+        break;
+    }
+}
+
+void ChannelWriter::RequestError(const ErrorCode error_code, const std::string reason)
+{
+    NET_LOG_ERROR("Channel %d relay rejected publish, error %d: %.100s", (int)channel_id,
+                  (int)error_code, reason.c_str());
+    End();
+    // The next object from UI tries again, but do not try with these for ever
+    std::lock_guard lock(mutex);
+    waiting.clear();
+}
+
+void ChannelWriter::SendWaiting()
+{
+    std::lock_guard lock(mutex);
+    while (!waiting.empty() && !ended && CanPublish())
+    {
+        Send(waiting.front());
+        waiting.pop_front();
+    }
+}
+
+void ChannelWriter::Send(const Object& object)
+try
+{
+    // There is a stream for each group. The ids in a stream have to go up, and libquicr sends the
+    // wrong id if they do not. UI starts its ids again when it restarts, so use a new stream then.
+    if (last_sent && (object.id.group != last_sent->group || object.id.object <= last_sent->object))
+    {
+        EndSubgroup(last_sent->group, 0);
+    }
+    last_sent = object.id;
+
+    quicr::ObjectHeaders headers{};
+    headers.group_id = object.id.group;
+    headers.object_id = object.id.object;
+    headers.payload_length = object.payload.size();
+
+    if (const auto status = PublishObject(headers, object.payload);
+        status != PublishObjectStatus::kOk)
+    {
+        NET_LOG_ERROR("Channel %d publish of group %llu object %llu failed, status %d",
+                      (int)channel_id, (unsigned long long)object.id.group,
+                      (unsigned long long)object.id.object, (int)status);
+        // The stream can be closed, so use a new one for the next object
+        EndSubgroup(object.id.group, 0, false);
+    }
+}
+catch (const std::exception& ex)
+{
+    NET_LOG_ERROR("Channel %d publish failed: %.100s", (int)channel_id, ex.what());
+}
