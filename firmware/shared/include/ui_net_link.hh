@@ -17,7 +17,7 @@ enum struct UiToNet : uint16_t
     // 0x0062 and 0x0063 are AudioStart and AudioEnd in the link repo
     MoqSetupChannel = 0x0064,
     MoqPublishObject,
-    GetObject,
+    MoqGetObject,
 };
 
 // NET to UI packet types
@@ -28,7 +28,7 @@ enum struct NetToUi : uint16_t
     WifiStatus,
     MoqRelayStatus,
     MoqChannelStatus,
-    GotObject,
+    MoqGotObject,
     MoqObject,
 };
 

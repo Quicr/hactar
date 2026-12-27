@@ -42,16 +42,16 @@ static void HandleMoqPublishObject(std::span<const uint8_t> value)
         Logger::to_hex(payload.data(), std::min(payload.size(), Max_Logged_Payload)).c_str());
 }
 
-static void HandleGetObject(std::span<const uint8_t> value)
+static void HandleMoqGetObject(std::span<const uint8_t> value)
 {
     const auto id = ui_moq::DecodeGetObject(value);
     if (!id)
     {
-        NET_LOG_ERROR("Got invalid GetObject, length %d", (int)value.size());
+        NET_LOG_ERROR("Got invalid MoqGetObject, length %d", (int)value.size());
         return;
     }
 
-    NET_LOG_INFO("GetObject channel %d group %llu object %llu", (int)id->channel_id,
+    NET_LOG_INFO("MoqGetObject channel %d group %llu object %llu", (int)id->channel_id,
                  (unsigned long long)id->group_id, (unsigned long long)id->object_id);
 }
 
@@ -170,9 +170,9 @@ void UiLinkHandler::LinkPacketTask(void* arg)
                 continue;
             }
 
-            if (packet->type == static_cast<uint16_t>(ui_net_link::UiToNet::GetObject))
+            if (packet->type == static_cast<uint16_t>(ui_net_link::UiToNet::MoqGetObject))
             {
-                HandleGetObject({packet->payload.data(), packet->length});
+                HandleMoqGetObject({packet->payload.data(), packet->length});
                 continue;
             }
 

@@ -177,7 +177,7 @@ inline std::optional<PublishObject> DecodePublishObject(std::span<const uint8_t>
     return PublishObject{*id, reader.Rest()};
 }
 
-// UiToNet::GetObject, which is just an object id.
+// UiToNet::MoqGetObject, which is just an object id.
 // Returns nullopt if the value is not a valid message.
 inline std::optional<ObjectId> DecodeGetObject(std::span<const uint8_t> value)
 {
@@ -209,7 +209,7 @@ inline std::vector<uint8_t> EncodeChannelStatus(const uint16_t channel_id, const
     return value;
 }
 
-// NetToUi::GotObject, which is just an object id.
+// NetToUi::MoqGotObject, which is just an object id.
 inline std::vector<uint8_t> EncodeGotObject(const ObjectId& id)
 {
     std::vector<uint8_t> value;
