@@ -2,6 +2,7 @@
 
 #include "config_state.hh"
 #include "moq_channel.hh"
+#include "moq_object_cache.hh"
 #include "moq_session.hh"
 #include "net.hh"
 #include "serial.hh"
@@ -12,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -34,11 +36,14 @@ public:
     void SetupChannel(uint16_t channel_id, const quicr::FullTrackName& full_track_name);
 
     // Publishes an object on the track of the channel, now or when the relay is ready for it.
-    // Returns false if UI did not set up the channel.
-    bool PublishObject(uint16_t channel_id,
+    void PublishObject(uint16_t channel_id,
                        uint64_t group_id,
                        uint64_t object_id,
                        std::span<const uint8_t> payload);
+
+    // Returns the payload of an object that was received on a channel, or nullopt if it is not in
+    // the cache.
+    std::optional<std::vector<uint8_t>> GetPayload(const ui_moq::ObjectId& id) const;
 
     void
     PushAudioFrame(uint8_t channel_id, const uint8_t* payload, uint32_t length, uint64_t timestamp);
@@ -61,6 +66,8 @@ private:
     const Diagnostics& diagnostics;
     std::vector<std::shared_ptr<moq::TrackReader>> readers;
     std::vector<std::shared_ptr<moq::TrackWriter>> writers;
+    // The most recent objects from the relay, for UI to get
+    moq::ObjectCache object_cache;
     // The channels that UI has set up, by channel id
     std::map<uint16_t, moq::ChannelTracks> channels;
     mutable std::mutex tracks_mutex;

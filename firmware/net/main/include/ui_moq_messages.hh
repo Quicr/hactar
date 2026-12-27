@@ -1,5 +1,6 @@
 #pragma once
 
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -42,6 +43,8 @@ struct ObjectId
     uint16_t channel_id;
     uint64_t group_id;
     uint64_t object_id;
+
+    auto operator<=>(const ObjectId&) const = default;
 };
 
 // UiToNet::MoqPublishObject

@@ -130,7 +130,7 @@ void MoqContext::Disconnect()
                 channel->Detach();
                 session->UnsubscribeTrack(channel);
                 channel = std::make_shared<moq::Channel>(channel->GetFullTrackName(), channel_id,
-                                                         ui_layer);
+                                                         ui_layer, object_cache);
                 channel->ReportState();
 
                 if (tracks.writer)
@@ -270,7 +270,8 @@ void MoqContext::SetupChannel(const uint16_t channel_id,
                     }
                 }
             }
-            channel = std::make_shared<moq::Channel>(full_track_name, channel_id, ui_layer);
+            channel =
+                std::make_shared<moq::Channel>(full_track_name, channel_id, ui_layer, object_cache);
         }
 
         channel->ReportState();
@@ -281,12 +282,11 @@ void MoqContext::SetupChannel(const uint16_t channel_id,
     });
 }
 
-bool MoqContext::PublishObject(const uint16_t channel_id,
+void MoqContext::PublishObject(const uint16_t channel_id,
                                const uint64_t group_id,
                                const uint64_t object_id,
                                std::span<const uint8_t> payload)
 {
-    bool accepted = false;
     RunOnPthread([&] {
         std::lock_guard lock(tracks_mutex);
         const auto it = channels.find(channel_id);
@@ -314,9 +314,17 @@ bool MoqContext::PublishObject(const uint16_t channel_id,
             moq::PublishChannel(*session, tracks);
         }
         tracks.writer->Push(group_id, object_id, payload);
-        accepted = true;
     });
-    return accepted;
+}
+
+std::optional<std::vector<uint8_t>> MoqContext::GetPayload(const ui_moq::ObjectId& id) const
+{
+    auto object = object_cache.Get(id);
+    if (!object)
+    {
+        return std::nullopt;
+    }
+    return std::move(object->payload);
 }
 
 void MoqContext::PushAudioFrame(uint8_t channel_id,

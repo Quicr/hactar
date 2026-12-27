@@ -5,7 +5,6 @@
 #include "ui_net_link.hh"
 #include <quicr/track_name.h>
 #include <algorithm>
-#include <array>
 
 static void HandleMoqSetupChannel(MoqContext& moq_context, std::span<const uint8_t> value)
 {
@@ -29,8 +28,7 @@ static void HandleMoqSetupChannel(MoqContext& moq_context, std::span<const uint8
     moq_context.SetupChannel(message->channel_id, full_track_name);
 }
 
-static void
-HandleMoqPublishObject(MoqContext& moq_context, Serial& ui_layer, std::span<const uint8_t> value)
+static void HandleMoqPublishObject(MoqContext& moq_context, std::span<const uint8_t> value)
 {
     const auto message = ui_moq::DecodePublishObject(value);
     if (!message)
@@ -48,19 +46,12 @@ HandleMoqPublishObject(MoqContext& moq_context, Serial& ui_layer, std::span<cons
         (unsigned long long)message->id.object_id, (int)payload.size(),
         Logger::to_hex(payload.data(), std::min(payload.size(), Max_Logged_Payload)).c_str());
 
-    if (!moq_context.PublishObject(message->id.channel_id, message->id.group_id,
-                                   message->id.object_id, payload))
-    {
-        return;
-    }
-
-    // TODO remove this test code: say we got the object that UI just published
-    ui_layer.Reply(static_cast<uint16_t>(ui_net_link::NetToUi::MoqGotObject),
-                   ui_moq::EncodeGotObject(message->id));
+    moq_context.PublishObject(message->id.channel_id, message->id.group_id, message->id.object_id,
+                              payload);
 }
 
-// TODO pass this message on to the MoQ stack
-static void HandleMoqGetObject(Serial& ui_layer, std::span<const uint8_t> value)
+static void
+HandleMoqGetObject(const MoqContext& moq_context, Serial& ui_layer, std::span<const uint8_t> value)
 {
     const auto id = ui_moq::DecodeGetObject(value);
     if (!id)
@@ -72,9 +63,15 @@ static void HandleMoqGetObject(Serial& ui_layer, std::span<const uint8_t> value)
     NET_LOG_INFO("MoqGetObject channel %d group %llu object %llu", (int)id->channel_id,
                  (unsigned long long)id->group_id, (unsigned long long)id->object_id);
 
-    // TODO remove this test code: send a made up object
-    static constexpr std::array<uint8_t, 5> Test_Payload = {'H', 'e', 'l', 'l', 'o'};
-    if (const auto object = ui_moq::EncodeObject(*id, Test_Payload))
+    // There is no message for an object that is not available, so UI gets no reply then
+    const auto payload = moq_context.GetPayload(*id);
+    if (!payload)
+    {
+        NET_LOG_WARN("The object is not in the cache");
+        return;
+    }
+
+    if (const auto object = ui_moq::EncodeObject(*id, *payload))
     {
         ui_layer.Reply(static_cast<uint16_t>(ui_net_link::NetToUi::MoqObject), *object);
     }
@@ -192,14 +189,15 @@ void UiLinkHandler::LinkPacketTask(void* arg)
 
             if (packet->type == static_cast<uint16_t>(ui_net_link::UiToNet::MoqPublishObject))
             {
-                HandleMoqPublishObject(handler->moq_context, handler->ui_layer,
+                HandleMoqPublishObject(handler->moq_context,
                                        {packet->payload.data(), packet->length});
                 continue;
             }
 
             if (packet->type == static_cast<uint16_t>(ui_net_link::UiToNet::MoqGetObject))
             {
-                HandleMoqGetObject(handler->ui_layer, {packet->payload.data(), packet->length});
+                HandleMoqGetObject(handler->moq_context, handler->ui_layer,
+                                   {packet->payload.data(), packet->length});
                 continue;
             }
 
