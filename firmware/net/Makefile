@@ -43,7 +43,7 @@ upload_esptool:
 	esptool.py ${ESP_TOOL_ARGS}
 
 erase:
-	openocd -f board/esp32s3-ftdi.cfg \                                                                                                                                                              ✔  7m 32s  15:20:45
+	openocd -f board/esp32s3-ftdi.cfg \     
 	-c "adapter speed 500" \
 	-c "init" \
 	-c "reset halt" \
