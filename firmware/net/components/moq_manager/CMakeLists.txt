@@ -1,5 +1,6 @@
 idf_component_register(
     SRCS
+        moq_channel.cc
         moq_context.cc
         moq_track_reader.cc
         moq_track_writer.cc

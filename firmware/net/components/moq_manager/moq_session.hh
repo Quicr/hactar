@@ -2,6 +2,7 @@
 #define __MOQT_SESSION__
 
 #include "constants.hh"
+#include "moq_channel.hh"
 #include "moq_track_reader.hh"
 #include "moq_track_writer.hh"
 #include "serial.hh"
@@ -12,6 +13,8 @@
 #include <quicr/session.h>
 #endif
 #include <atomic>
+#include <cstdint>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -28,6 +31,7 @@ public:
             Serial& ui_layer,
             std::vector<std::shared_ptr<TrackReader>>& readers,
             std::vector<std::shared_ptr<TrackWriter>>& writers,
+            std::map<uint16_t, ChannelTracks>& channels,
             std::mutex& tracks_mutex);
 
     ~Session() override = default;
@@ -38,6 +42,7 @@ private:
     Serial& ui_layer;
     std::vector<std::shared_ptr<TrackReader>>& readers;
     std::vector<std::shared_ptr<TrackWriter>>& writers;
+    std::map<uint16_t, ChannelTracks>& channels;
     std::mutex& tracks_mutex;
 };
 
@@ -76,6 +81,7 @@ class SessionCallbacks : public quicr::Session::Callbacks
     SessionCallbacks(Serial& ui_layer,
                      std::vector<std::shared_ptr<TrackReader>>& readers,
                      std::vector<std::shared_ptr<TrackWriter>>& writers,
+                     std::map<uint16_t, ChannelTracks>& channels,
                      std::mutex& tracks_mutex);
 
 public:
@@ -85,10 +91,11 @@ public:
     Create(Serial& ui_layer,
            std::vector<std::shared_ptr<TrackReader>>& readers,
            std::vector<std::shared_ptr<TrackWriter>>& writers,
+           std::map<uint16_t, ChannelTracks>& channels,
            std::mutex& tracks_mutex)
     {
         return std::shared_ptr<SessionCallbacks>(
-            new SessionCallbacks(ui_layer, readers, writers, tracks_mutex));
+            new SessionCallbacks(ui_layer, readers, writers, channels, tracks_mutex));
     }
 
     void StatusChanged(const std::shared_ptr<quicr::Session>& session,
@@ -98,6 +105,7 @@ private:
     Serial& ui_layer;
     std::vector<std::shared_ptr<TrackReader>>& readers;
     std::vector<std::shared_ptr<TrackWriter>>& writers;
+    std::map<uint16_t, ChannelTracks>& channels;
     std::mutex& tracks_mutex;
 };
 

@@ -1,8 +1,36 @@
 #include "moq_context.hh"
 #include "logger.hh"
 #include "peripherals.hh"
+#include "task_helpers.hh"
 #include "utils.hh"
+#include <functional>
 #include <future>
+#include <thread>
+
+// Runs the function on a pthread and waits for it. libquicr uses the id of the current thread when
+// it sends something, and ESP-IDF asserts in pthread_self if that is a FreeRTOS task that was not
+// made as a pthread, such as the main task and the link packet tasks.
+static void RunOnPthread(std::function<void()> function)
+try
+{
+    using Call = std::packaged_task<void()>;
+    auto call = std::make_unique<Call>(std::move(function));
+    auto done = call->get_future();
+
+    const auto run = [](void* param) { (*std::unique_ptr<Call>(static_cast<Call*>(param)))(); };
+    std::thread thread;
+    task_helpers::Start_PSRAM_Thread(run, call.get(), thread, 32000, 10);
+    call.release(); // the thread deletes it
+
+    // Do not join, as that waits for a task notification, and the UART sends those to the link
+    // packet tasks too.
+    thread.detach();
+    done.get();
+}
+catch (const std::exception& ex)
+{
+    NET_LOG_ERROR("Exception in MoQ call: %.100s", ex.what());
+}
 
 MoqContext::MoqContext(Serial& ui_layer, const Runtime& runtime, const Diagnostics& diagnostics) :
     ui_layer(ui_layer),
@@ -13,7 +41,7 @@ MoqContext::MoqContext(Serial& ui_layer, const Runtime& runtime, const Diagnosti
 #if HACTAR_LEGACY_LIBQUICR
     session(nullptr)
 #else
-    callbacks(moq::SessionCallbacks::Create(ui_layer, readers, writers, tracks_mutex)),
+    callbacks(moq::SessionCallbacks::Create(ui_layer, readers, writers, channels, tracks_mutex)),
     session_mgr(moq::NetLogger::Get())
 #endif
 {
@@ -34,15 +62,33 @@ bool MoqContext::Connect(const quicr::ClientConfig& config)
         }
     }
 
-    session = std::make_shared<moq::Session>(config, ui_layer, readers, writers, tracks_mutex);
+    auto new_session =
+        std::make_shared<moq::Session>(config, ui_layer, readers, writers, channels, tracks_mutex);
+    {
+        std::lock_guard lock(tracks_mutex);
+        session.swap(new_session);
+    }
+    new_session.reset();
     const auto status = session->Connect();
     return status == moq::Session::Status::kConnecting
         || status == moq::Session::Status::kPendingServerSetup
         || status == moq::Session::Status::kReady;
 #else
     auto connect = std::async(std::launch::async, [&] {
-        weak_session = session_mgr.Connect(config, callbacks);
-        return !weak_session.expired();
+        const auto new_session = session_mgr.Connect(config, callbacks);
+
+        std::lock_guard lock(tracks_mutex);
+        weak_session = new_session;
+        const auto session = new_session.lock();
+        if (session && session->GetStatus() == quicr::Session::Status::kReady)
+        {
+            // For channels that were set up after the session was ready, but before this
+            for (auto& [_, tracks] : channels)
+            {
+                moq::ConnectChannel(*session, tracks);
+            }
+        }
+        return session != nullptr;
     });
     return connect.get();
 #endif
@@ -50,40 +96,59 @@ bool MoqContext::Connect(const quicr::ClientConfig& config)
 
 void MoqContext::Disconnect()
 {
+    RunOnPthread([&] {
 #if !HACTAR_LEGACY_LIBQUICR
-    auto session = weak_session.lock();
+        auto session = weak_session.lock();
 #endif
-    if (!session)
-    {
-        return;
-    }
-
-    {
-        std::lock_guard lock(tracks_mutex);
-        for (const auto& reader : readers)
+        if (!session)
         {
-            if (reader)
+            return;
+        }
+
+        {
+            std::lock_guard lock(tracks_mutex);
+            for (const auto& reader : readers)
             {
-                session->UnsubscribeTrack(reader);
+                if (reader)
+                {
+                    session->UnsubscribeTrack(reader);
+                }
+            }
+
+            for (const auto& writer : writers)
+            {
+                if (writer)
+                {
+                    session->UnpublishTrack(writer);
+                }
+            }
+
+            for (auto& [channel_id, tracks] : channels)
+            {
+                auto& channel = tracks.reader;
+                // Start again with a new one, that waits for the next session
+                channel->Detach();
+                session->UnsubscribeTrack(channel);
+                channel = std::make_shared<moq::Channel>(channel->GetFullTrackName(), channel_id,
+                                                         ui_layer);
+                channel->ReportState();
+
+                if (tracks.writer)
+                {
+                    session->UnpublishTrack(tracks.writer);
+                    tracks.writer->End();
+                }
             }
         }
 
-        for (const auto& writer : writers)
-        {
-            if (writer)
-            {
-                session->UnpublishTrack(writer);
-            }
-        }
-    }
-
-    session->Disconnect();
+        session->Disconnect();
 #if HACTAR_LEGACY_LIBQUICR
-    session.reset();
+        session.reset();
 #else
-    weak_session.reset();
+        weak_session.reset();
 #endif
-    gpio_set_level(NET_LED_B, 1);
+        gpio_set_level(NET_LED_B, 1);
+    });
 }
 
 void MoqContext::Reconnect(const quicr::ClientConfig& config)
@@ -105,47 +170,153 @@ bool MoqContext::Connected() const
 
 void MoqContext::UpdateAITracks(ConfigState& config)
 {
-    const std::string lang = config.language.Load();
-    const std::string device_id_str = std::to_string(runtime.device_id);
+    RunOnPthread([&] {
+        const std::string lang = config.language.Load();
+        const std::string device_id_str = std::to_string(runtime.device_id);
 
-    if (!config.ai_query_ns.empty() && !lang.empty())
-    {
-        CreateWriteTrack("ai_audio", config.ai_query_ns, lang, "pcm", config);
-    }
+        if (!config.ai_query_ns.empty() && !lang.empty())
+        {
+            CreateWriteTrack("ai_audio", config.ai_query_ns, lang, "pcm", config);
+        }
 
-    if (!config.ai_audio_response_ns.empty())
-    {
-        CreateReadTrack("self_ai_audio", config.ai_audio_response_ns, device_id_str, "pcm");
-    }
+        if (!config.ai_audio_response_ns.empty())
+        {
+            CreateReadTrack("self_ai_audio", config.ai_audio_response_ns, device_id_str, "pcm");
+        }
 
-    if (!config.ai_cmd_response_ns.empty())
-    {
-        CreateReadTrack("self_ai_text", config.ai_cmd_response_ns, device_id_str,
-                        "ai_cmd_response:json");
-    }
+        if (!config.ai_cmd_response_ns.empty())
+        {
+            CreateReadTrack("self_ai_text", config.ai_cmd_response_ns, device_id_str,
+                            "ai_cmd_response:json");
+        }
+    });
 }
 
 void MoqContext::UpdateChannelTracks(ConfigState& config)
 {
-    const std::string lang = config.language.Load();
+    RunOnPthread([&] {
+        const std::string lang = config.language.Load();
 
-    if (config.ptt_channel_ns.empty() || lang.empty())
-    {
-        NET_LOG_WARN("Cannot update ptt channel tracks: namespace or language empty");
-        return;
-    }
+        if (config.ptt_channel_ns.empty() || lang.empty())
+        {
+            NET_LOG_WARN("Cannot update ptt channel tracks: namespace or language empty");
+            return;
+        }
 
-    CreateWriteTrack("channel", config.ptt_channel_ns, lang, "pcm", config);
-    CreateReadTrack("channel", config.ptt_channel_ns, lang, "pcm");
+        CreateWriteTrack("channel", config.ptt_channel_ns, lang, "pcm", config);
+        CreateReadTrack("channel", config.ptt_channel_ns, lang, "pcm");
 
-    if (config.chat_channel_ns.empty() || lang.empty())
-    {
-        NET_LOG_WARN("Cannot update chat channel tracks: namespace or language empty");
-        return;
-    }
+        if (config.chat_channel_ns.empty() || lang.empty())
+        {
+            NET_LOG_WARN("Cannot update chat channel tracks: namespace or language empty");
+            return;
+        }
 
-    CreateWriteTrack("channel", config.chat_channel_ns, lang, "ascii", config);
-    CreateReadTrack("channel", config.chat_channel_ns, lang, "ascii");
+        CreateWriteTrack("channel", config.chat_channel_ns, lang, "ascii", config);
+        CreateReadTrack("channel", config.chat_channel_ns, lang, "ascii");
+    });
+}
+
+void MoqContext::SetupChannel(const uint16_t channel_id,
+                              const quicr::FullTrackName& full_track_name)
+{
+    RunOnPthread([&] {
+        std::lock_guard lock(tracks_mutex);
+#if HACTAR_LEGACY_LIBQUICR
+        using Session = moq::Session;
+#else
+        using Session = quicr::Session;
+        const auto session = weak_session.lock();
+#endif
+        const bool ready = session && session->GetStatus() == Session::Status::kReady;
+
+        auto& tracks = channels[channel_id];
+        auto& channel = tracks.reader;
+        // UI sets up its channels again each time that the relay connects, so this can be the same
+        // one
+        const bool same_track = channel
+                             && channel->GetFullTrackName().name_space == full_track_name.name_space
+                             && channel->GetFullTrackName().name == full_track_name.name;
+        if (!same_track && tracks.writer)
+        {
+            if (ready)
+            {
+                try
+                {
+                    session->UnpublishTrack(tracks.writer);
+                }
+                catch (const std::exception& ex)
+                {
+                    NET_LOG_ERROR("Channel %d unpublish failed: %s", (int)channel_id, ex.what());
+                }
+            }
+            tracks.writer.reset();
+        }
+        if (!same_track || channel->HasFailed())
+        {
+            if (channel)
+            {
+                channel->Detach();
+                if (ready)
+                {
+                    try
+                    {
+                        session->UnsubscribeTrack(channel);
+                    }
+                    catch (const std::exception& ex)
+                    {
+                        NET_LOG_ERROR("Channel %d unsubscribe failed: %s", (int)channel_id,
+                                      ex.what());
+                    }
+                }
+            }
+            channel = std::make_shared<moq::Channel>(full_track_name, channel_id, ui_layer);
+        }
+
+        channel->ReportState();
+        if (ready)
+        {
+            moq::SubscribeChannel(*session, channel);
+        }
+    });
+}
+
+bool MoqContext::PublishObject(const uint16_t channel_id,
+                               const uint64_t group_id,
+                               const uint64_t object_id,
+                               std::span<const uint8_t> payload)
+{
+    bool accepted = false;
+    RunOnPthread([&] {
+        std::lock_guard lock(tracks_mutex);
+        const auto it = channels.find(channel_id);
+        if (it == channels.end())
+        {
+            NET_LOG_ERROR("Channel %d is not set up, can not publish", (int)channel_id);
+            return;
+        }
+
+        auto& tracks = it->second;
+        if (!tracks.writer)
+        {
+            tracks.writer =
+                std::make_shared<moq::ChannelWriter>(tracks.reader->GetFullTrackName(), channel_id);
+        }
+
+#if HACTAR_LEGACY_LIBQUICR
+        using Session = moq::Session;
+#else
+        using Session = quicr::Session;
+        const auto session = weak_session.lock();
+#endif
+        if (session && session->GetStatus() == Session::Status::kReady)
+        {
+            moq::PublishChannel(*session, tracks);
+        }
+        tracks.writer->Push(group_id, object_id, payload);
+        accepted = true;
+    });
+    return accepted;
 }
 
 void MoqContext::PushAudioFrame(uint8_t channel_id,

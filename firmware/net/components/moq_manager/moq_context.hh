@@ -1,14 +1,18 @@
 #pragma once
 
 #include "config_state.hh"
+#include "moq_channel.hh"
 #include "moq_session.hh"
 #include "net.hh"
 #include "serial.hh"
 #if !HACTAR_LEGACY_LIBQUICR
 #include <quicr/session_manager.h>
 #endif
+#include <cstdint>
+#include <map>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <vector>
 
 class MoqContext
@@ -24,6 +28,17 @@ public:
 
     void UpdateAITracks(ConfigState& config);
     void UpdateChannelTracks(ConfigState& config);
+
+    // Subscribes to the track, now or when the relay is connected. UI is told about the state of
+    // the channel, now and each time that it changes.
+    void SetupChannel(uint16_t channel_id, const quicr::FullTrackName& full_track_name);
+
+    // Publishes an object on the track of the channel, now or when the relay is ready for it.
+    // Returns false if UI did not set up the channel.
+    bool PublishObject(uint16_t channel_id,
+                       uint64_t group_id,
+                       uint64_t object_id,
+                       std::span<const uint8_t> payload);
 
     void
     PushAudioFrame(uint8_t channel_id, const uint8_t* payload, uint32_t length, uint64_t timestamp);
@@ -46,6 +61,8 @@ private:
     const Diagnostics& diagnostics;
     std::vector<std::shared_ptr<moq::TrackReader>> readers;
     std::vector<std::shared_ptr<moq::TrackWriter>> writers;
+    // The channels that UI has set up, by channel id
+    std::map<uint16_t, moq::ChannelTracks> channels;
     mutable std::mutex tracks_mutex;
 #if HACTAR_LEGACY_LIBQUICR
     std::shared_ptr<moq::Session> session;
