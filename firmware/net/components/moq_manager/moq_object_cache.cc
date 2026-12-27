@@ -34,6 +34,26 @@ static std::vector<uint8_t> EncodeExtensions(const std::optional<quicr::Extensio
     return bytes;
 }
 
+// The size of what EncodeExtensions makes.
+static size_t EncodedSize(const std::optional<quicr::Extensions>& extensions)
+{
+    if (!extensions)
+    {
+        return 0;
+    }
+
+    size_t size = sizeof(uint32_t);
+    for (const auto& [type, values] : *extensions)
+    {
+        size += sizeof(type) + sizeof(uint32_t);
+        for (const auto& value : values)
+        {
+            size += sizeof(uint32_t) + value.size();
+        }
+    }
+    return size;
+}
+
 // This is only for what EncodeExtensions made, so it does not check the sizes.
 static std::optional<quicr::Extensions> DecodeExtensions(std::span<const uint8_t> bytes)
 {
@@ -76,6 +96,13 @@ ObjectCache::ObjectCache(const Config& config) :
     begin(0),
     end(0)
 {
+}
+
+bool ObjectCache::Fits(const quicr::ObjectHeaders& headers, std::span<const uint8_t> payload) const
+{
+    const size_t size = Header_Size + EncodedSize(headers.extensions)
+                      + EncodedSize(headers.immutable_extensions) + payload.size();
+    return max_objects > 0 && size <= ring_size;
 }
 
 bool ObjectCache::Put(const uint16_t channel_id,

@@ -5,10 +5,12 @@ using namespace moq;
 
 Channel::Channel(const quicr::FullTrackName& full_track_name,
                  const uint16_t channel_id,
-                 Serial& ui_layer) :
+                 Serial& ui_layer,
+                 ObjectCache& object_cache) :
     SubscribeTrackHandler(full_track_name, 3, quicr::messages::GroupOrder::kAscending),
     channel_id(channel_id),
     ui_layer(ui_layer),
+    object_cache(object_cache),
     state(ui_moq::ChannelState::Pending),
     subscribed(false),
     detached(false)
@@ -87,6 +89,39 @@ void Channel::RequestError(const ErrorCode error_code, const std::string reason)
 {
     NET_LOG_ERROR("Channel %d relay sent error %d", (int)channel_id, (int)error_code);
     SubscribeFailed(reason.c_str());
+}
+
+void Channel::ObjectReceived(const quicr::ObjectHeaders& headers,
+                             const quicr::BytesSpan data,
+                             std::optional<quicr::messages::StreamHeaderProperties>)
+{
+    if (headers.status != quicr::ObjectStatus::kAvailable)
+    {
+        // This only marks the end of something, and has no payload
+        return;
+    }
+
+    if (data.size() > ui_moq::Max_Payload_Size || !object_cache.Fits(headers, data))
+    {
+        NET_LOG_ERROR("Channel %d dropped group %llu object %llu, too large, payload length %d",
+                      (int)channel_id, (unsigned long long)headers.group_id,
+                      (unsigned long long)headers.object_id, (int)data.size());
+        return;
+    }
+
+    NET_LOG_INFO("Channel %d received group %llu object %llu payload length %d", (int)channel_id,
+                 (unsigned long long)headers.group_id, (unsigned long long)headers.object_id,
+                 (int)data.size());
+
+    std::lock_guard lock(mutex);
+    if (detached)
+    {
+        return;
+    }
+    // UI can ask for it as soon as it gets the message, so it has to be in the cache first
+    object_cache.Put(channel_id, headers, data);
+    ui_layer.Reply(static_cast<uint16_t>(ui_net_link::NetToUi::MoqGotObject),
+                   ui_moq::EncodeGotObject({channel_id, headers.group_id, headers.object_id}));
 }
 
 void Channel::SetState(const ui_moq::ChannelState new_state)

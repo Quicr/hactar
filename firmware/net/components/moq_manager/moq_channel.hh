@@ -2,6 +2,7 @@
 #define __MOQ_CHANNEL__
 
 #include "logger.hh"
+#include "moq_object_cache.hh"
 #include "serial.hh"
 #include "ui_moq_messages.hh"
 #if HACTAR_LEGACY_LIBQUICR
@@ -27,7 +28,8 @@ namespace moq
 {
 
 // The subscription for a channel that UI set up with MoqSetupChannel. Tells UI about each change
-// of its state with MoqChannelStatus.
+// of its state with MoqChannelStatus. Puts the objects from the relay in the cache, and tells UI
+// about each one with MoqGotObject.
 class Channel : public quicr::SubscribeTrackHandler
 {
 #if HACTAR_LEGACY_LIBQUICR
@@ -37,7 +39,10 @@ class Channel : public quicr::SubscribeTrackHandler
 #endif
 
 public:
-    Channel(const quicr::FullTrackName& full_track_name, uint16_t channel_id, Serial& ui_layer);
+    Channel(const quicr::FullTrackName& full_track_name,
+            uint16_t channel_id,
+            Serial& ui_layer,
+            ObjectCache& object_cache);
 
     // Sends the current state to UI, even if it did not change.
     void ReportState();
@@ -50,7 +55,7 @@ public:
     // The subscribe could not be sent, or the relay rejected it.
     void SubscribeFailed(const char* reason);
 
-    // Stops sending the state to UI, for when another object takes over the channel.
+    // Stops sending anything to UI, for when another object takes over the channel.
     void Detach();
 
     //
@@ -59,6 +64,10 @@ public:
     void StatusChanged(Status status) override;
     // The default for this does nothing, not even change the status.
     void RequestError(ErrorCode error_code, std::string reason) override;
+    void ObjectReceived(
+        const quicr::ObjectHeaders& headers,
+        quicr::BytesSpan data,
+        std::optional<quicr::messages::StreamHeaderProperties> stream_mode = std::nullopt) override;
 
 private:
     // These need the mutex to be locked
@@ -67,8 +76,9 @@ private:
 
     const uint16_t channel_id;
     Serial& ui_layer;
+    ObjectCache& object_cache;
 
-    // Held while sending, so that UI gets the states in the order that they happened.
+    // Held while sending, so that UI gets the messages in the order that things happened.
     mutable std::mutex mutex;
     ui_moq::ChannelState state;
     bool subscribed;

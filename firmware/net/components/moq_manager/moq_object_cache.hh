@@ -41,6 +41,10 @@ public:
     ObjectCache();
     explicit ObjectCache(const Config& config);
 
+    // Whether Put can take this object. Check this for objects that come from a relay, as those can
+    // have any size.
+    bool Fits(const quicr::ObjectHeaders& headers, std::span<const uint8_t> payload) const;
+
     // Adds an object as the most recent one, and replaces any object with the same ids. The group
     // and object ids are the ones in the headers. Asserts that the object fits in an empty cache.
     bool
