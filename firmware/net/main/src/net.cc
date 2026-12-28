@@ -21,6 +21,7 @@
 #include "serial.hh"
 #include "storage.hh"
 #include "stored_value.hh"
+#include "time_sync.hh"
 #include "ui_link_handler.hh"
 #include "ui_net_link.hh"
 #include "wifi.hh"
@@ -109,6 +110,7 @@ extern "C" void app_main(void)
                       NetTraits::MgmtUart::ring_rx_count, 0, 256, 2, true, false);
 
     Wifi wifi(storage);
+    TimeSync time_sync;
     MoqContext moq_context(ui_layer, runtime_ctx, diagnostics);
     UiLinkHandler ui_link_handler(ui_layer, mgmt_layer, moq_context, runtime_ctx, diagnostics);
     MgmtLinkHandler mgmt_link_handler(mgmt_layer, ui_layer, wifi, storage, config, diagnostics,
@@ -266,7 +268,22 @@ extern "C" void app_main(void)
             }
         }
 
-        if (wifi.IsConnected() && !moq_context.Connected())
+        if (wifi.IsConnected())
+        {
+            time_sync.Poll();
+        }
+
+        // Before connecting to the relay, so that UI has the time when it can publish
+        if (const auto time = time_sync.TakeReport())
+        {
+            ui_layer.Reply(static_cast<uint16_t>(ui_net_link::NetToUi::CurrentTime),
+                           ui_net_link::EncodeCurrentTime(*time));
+        }
+
+        // Do not use a relay until the time is known
+        const bool can_connect = wifi.IsConnected() && time_sync.Now();
+
+        if (can_connect && !moq_context.Connected())
         {
             NET_LOG_INFO("MoQ Calling Connect");
             if (!moq_context.Connect(moq_config))
@@ -280,7 +297,7 @@ extern "C" void app_main(void)
             NET_LOG_INFO("Load moq server uri");
             moq_config.connect_uri = config.moq_server_url;
             NET_LOG_INFO("Make a new session with uri %s", moq_config.connect_uri.c_str());
-            if (wifi.IsConnected())
+            if (can_connect)
             {
                 moq_context.Reconnect(moq_config);
             }
