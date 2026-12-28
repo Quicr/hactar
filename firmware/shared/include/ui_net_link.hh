@@ -2,6 +2,7 @@
 
 #include "constants.hh"
 #include "link_packet_t.hh"
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <span>
@@ -30,7 +31,19 @@ enum struct NetToUi : uint16_t
     MoqChannelStatus,
     MoqGotObject,
     MoqObject,
+    CurrentTime,
 };
+
+// The value of NetToUi::CurrentTime: ms since 1970 as an unsigned 64 bit integer, big-endian.
+inline std::array<uint8_t, sizeof(uint64_t)> EncodeCurrentTime(const uint64_t time_ms)
+{
+    std::array<uint8_t, sizeof(uint64_t)> value;
+    for (size_t i = 0; i < value.size(); ++i)
+    {
+        value[i] = static_cast<uint8_t>(time_ms >> (8 * (value.size() - 1 - i)));
+    }
+    return value;
+}
 
 enum class Channel_Id : uint8_t
 {

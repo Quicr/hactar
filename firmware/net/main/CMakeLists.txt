@@ -15,6 +15,7 @@ idf_component_register(
         quicr
         storage
         wifi
+        time_sync
         moq_manager
         nlohmann_json
         pthread
