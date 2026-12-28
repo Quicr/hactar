@@ -1,0 +1,12 @@
+idf_component_register(
+    SRCS
+        time_sync.cc
+    INCLUDE_DIRS
+        "${CMAKE_CURRENT_LIST_DIR}"
+        "${HACTAR_FIRMWARE_DIR}/shared/include"
+        "${PROJECT_DIR}/main/include"
+    REQUIRES
+        esp_netif
+        esp_timer
+        logger
+)
