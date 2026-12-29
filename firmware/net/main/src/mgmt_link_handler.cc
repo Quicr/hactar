@@ -25,7 +25,8 @@ static_assert(static_cast<uint16_t>(NetToCtl::UserName) < Ntp_Server);
 // The longest name that DNS allows
 static constexpr size_t Max_Ntp_Server_Length = 253;
 
-// Stores the server, which is used the next time that NET starts. An empty name selects the default.
+// Stores the server, which is used the next time that NET starts. An empty name selects the
+// default.
 static void SetNtpServer(const std::string& server, ConfigState& config, Serial& serial)
 {
     if (server.length() > Max_Ntp_Server_Length)
