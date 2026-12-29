@@ -15,6 +15,11 @@ static void OnSync(struct timeval*)
     ++num_syncs;
 }
 
+TimeSync::TimeSync(const std::string& server) :
+    server(server.empty() ? Default_Server : server)
+{
+}
+
 void TimeSync::Poll()
 {
     if (num_syncs > 0)
@@ -28,7 +33,7 @@ void TimeSync::Poll()
         return;
     }
     last_start = now;
-    NET_LOG_WARN("Waiting for time from %s", Server);
+    NET_LOG_WARN("Waiting for time from %s", server.c_str());
     Start();
 }
 
@@ -77,7 +82,7 @@ void TimeSync::Start()
     }
     else
     {
-        esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG(Server);
+        esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG(server.c_str());
         config.wait_for_sync = false;
         config.sync_cb = OnSync;
         status = esp_netif_sntp_init(&config);

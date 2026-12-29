@@ -15,6 +15,7 @@ struct ConfigState
 {
 public:
     StoredValue<std::string> moq_server_url;
+    StoredValue<std::string> ntp_server; // empty to use the default
     StoredValue<uint64_t> user_id;
     StoredValue<std::string> user_name;
     StoredValue<std::string> language;
@@ -33,6 +34,7 @@ public:
 
     ConfigState(Storage& storage) :
         moq_server_url(storage, "moq", "server_url"),
+        ntp_server(storage, "config", "ntp_server"),
         user_id(storage, "config", "user_id"),
         user_name(storage, "config", "user_name"),
         language(storage, "config", "language"),

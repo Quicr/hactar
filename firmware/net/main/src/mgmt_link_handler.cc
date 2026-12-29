@@ -14,6 +14,44 @@
 #endif
 #include <cstdint>
 
+// These follow the last values of CtlToNet and NetToCtl in net_mgmt_link.h. ctl has the same values
+// in ctl/src/handlers/net.rs.
+static constexpr uint16_t Get_Ntp_Server = 0x005A;
+static constexpr uint16_t Set_Ntp_Server = 0x005B;
+static constexpr uint16_t Ntp_Server = 0x005E;
+static_assert(static_cast<uint16_t>(CtlToNet::SetUserName) < Get_Ntp_Server);
+static_assert(static_cast<uint16_t>(NetToCtl::UserName) < Ntp_Server);
+
+// The longest name that DNS allows
+static constexpr size_t Max_Ntp_Server_Length = 253;
+
+// Stores the server, which is used the next time that NET starts. An empty name selects the
+// default.
+static void SetNtpServer(const std::string& server, ConfigState& config, Serial& serial)
+{
+    if (server.length() > Max_Ntp_Server_Length)
+    {
+        serial.ReplyError(static_cast<uint16_t>(NetToCtl::Error), "NTP server name too long");
+        return;
+    }
+
+    if (server.empty())
+    {
+        NET_LOG_INFO("Clearing NTP server because length is zero");
+        config.ntp_server.Clear();
+    }
+    else if (!config.ntp_server.Save(server))
+    {
+        serial.ReplyError(static_cast<uint16_t>(NetToCtl::Error), "Could not save NTP server");
+        return;
+    }
+    else
+    {
+        NET_LOG_INFO("NTP server set to %s", server.c_str());
+    }
+    serial.Reply(static_cast<uint16_t>(NetToCtl::Ack), std::span<const uint8_t>{});
+}
+
 void MgmtLinkHandler::BlasterTask(void* arg)
 {
     BlasterTaskContext* context = static_cast<BlasterTaskContext*>(arg);
@@ -138,6 +176,19 @@ void MgmtLinkHandler::LinkPacketTask(void* arg)
 
         while (auto packet = handler->serial.Read())
         {
+            if (packet->type == Set_Ntp_Server)
+            {
+                SetNtpServer(std::string((char*)packet->payload.data(), packet->length),
+                             handler->config, handler->serial);
+                continue;
+            }
+            if (packet->type == Get_Ntp_Server)
+            {
+                const std::string server = handler->config.ntp_server.Load();
+                handler->serial.Reply(Ntp_Server, server);
+                continue;
+            }
+
             switch (static_cast<CtlToNet>(packet->type))
             {
             case CtlToNet::Ping:
@@ -166,6 +217,7 @@ void MgmtLinkHandler::LinkPacketTask(void* arg)
 
                 // Clear in-memory caches (NVS already wiped by storage.Clear())
                 handler->config.moq_server_url.stored.clear();
+                handler->config.ntp_server.stored.clear();
                 handler->config.user_id = 0;
                 handler->config.user_name.stored.clear();
                 handler->config.language.stored.clear();

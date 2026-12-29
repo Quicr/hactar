@@ -3,13 +3,21 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 
 // Gets the real time with SNTP. There can only be one of these, as ESP-IDF only has one SNTP
 // client. Only use this from one task.
 class TimeSync
 {
 public:
-    static constexpr const char* Server = "time.nist.gov";
+    static constexpr const char* Default_Server = "time.nist.gov";
+
+    // Uses Default_Server if server is empty
+    explicit TimeSync(const std::string& server);
+
+    // The SNTP client keeps a pointer to the name of the server
+    TimeSync(const TimeSync&) = delete;
+    TimeSync& operator=(const TimeSync&) = delete;
 
     // Call this about once a second while WiFi is connected. It starts SNTP, and until the first
     // sync it asks again every Retry_Interval_Ms, as the SNTP client waits longer each time that it
@@ -31,6 +39,7 @@ private:
 
     void Start();
 
+    const std::string server;
     bool initialized = false;
     std::optional<int64_t> last_start;
     std::optional<int64_t> last_report;

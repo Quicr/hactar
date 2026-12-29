@@ -110,7 +110,7 @@ extern "C" void app_main(void)
                       NetTraits::MgmtUart::ring_rx_count, 0, 256, 2, true, false);
 
     Wifi wifi(storage);
-    TimeSync time_sync;
+    TimeSync time_sync(config.ntp_server.Load());
     MoqContext moq_context(ui_layer, runtime_ctx, diagnostics);
     UiLinkHandler ui_link_handler(ui_layer, mgmt_layer, moq_context, runtime_ctx, diagnostics);
     MgmtLinkHandler mgmt_link_handler(mgmt_layer, ui_layer, wifi, storage, config, diagnostics,
