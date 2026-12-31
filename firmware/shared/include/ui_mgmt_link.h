@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+// No tag is used in both CtlToUi and UiToCtl. 0x0080, 0x0081, 0x008F, 0x0090, 0x0042 and 0x0043
+// are for the device ID and extra random messages in the link repo.
 enum class CtlToUi : uint16_t
 {
     Ping = 0x0020,
@@ -20,18 +22,18 @@ enum class CtlToUi : uint16_t
     GetVolume,
     SetVolume,
     AdjVolume,
-    GetMicPreamp,
+    BatteryLevel = 0x003B,
+    GetMicPreamp = 0x0082,
+    SetAudioTransmitMode = 0x0084,
     SetMicPreamp,
     AdjMicPreamp,
     GetAudioTransmitMode,
-    SetAudioTransmitMode,
     GetAudioReceiveMode,
     SetAudioReceiveMode,
     AudioFrame,
     AudioStart,
     AudioEnd,
     BlasterSend,
-    BatteryLevel,
     UsbConnected,
 };
 
@@ -48,13 +50,13 @@ enum class UiToCtl : uint16_t
     StackInfo,
     LogsEnabled,
     Volume,
-    MicPreamp,
-    AudioTransmitMode,
+    AudioTransmitMode = 0x003C,
     AudioReceiveMode,
     AudioStart,
     AudioEnd,
     AudioFrame,
     AudioFrameUnprotected,
+    MicPreamp = 0x0083,
 };
 
 enum class AudioTransmitMode : uint8_t
