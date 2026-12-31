@@ -28,7 +28,8 @@ class TrackReader : public quicr::SubscribeTrackHandler
 private:
     static constexpr size_t Jitter_Buff_Size = 5;
     static constexpr size_t Moq_Objects_Packet_Num = Jitter_Buff_Size * 2;
-    static constexpr size_t Moq_Objects_Size = link_packet_t::Packet_Size - 1;
+    // The UI can not receive more than a link packet payload, which starts with the channel id
+    static constexpr size_t Moq_Objects_Size = link_packet_t::Payload_Size - 1;
 
 public:
     TrackReader(const quicr::FullTrackName& full_track_name,

@@ -283,11 +283,11 @@ void TrackReader::TransmitText()
 
 void TrackReader::WriteToSerial(const moq_packet_t& moq_packet)
 {
-    serial.Write(link_packet_t::Sync_Word, sizeof(link_packet_t::Sync_Word));
-    const uint16_t type = static_cast<uint16_t>(ui_net_link::NetToUi::AudioFrame);
-    serial.Write((uint8_t*)&type, sizeof(type));
-    const uint32_t ext_len = moq_packet.len + 1;
-    serial.Write((uint8_t*)&ext_len, sizeof(ext_len));
-    serial.Write(0); // todo Channel id
-    serial.Write(moq_packet.data, moq_packet.len);
+    // Build the whole frame first, so that one write keeps writes from other tasks out of it
+    link_packet_t packet;
+    packet.type = static_cast<uint16_t>(ui_net_link::NetToUi::AudioFrame);
+    packet.length = moq_packet.len + 1;
+    packet.payload[0] = 0; // todo Channel id
+    memcpy(packet.payload.data() + 1, moq_packet.data, moq_packet.len);
+    serial.Write(packet);
 }
