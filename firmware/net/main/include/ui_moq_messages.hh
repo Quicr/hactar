@@ -27,11 +27,20 @@ static constexpr size_t Max_Namespace_Fields = 32;
 
 // UiToNet::MoqSetupChannel. After this, channel_id is shorthand for the full track name.
 // NET subscribes to the track, and sends a MoqChannelStatus each time the state changes.
-//   channel id (2), number of track namespace fields (1),
+//   channel id (2), channel type (1), number of track namespace fields (1),
 //   for each field: length (2) and bytes, track name: length (2) and bytes
+// The track name is empty for SubscribeTracks, and not empty for the other types.
+enum class ChannelType : uint8_t
+{
+    Publish = 0,
+    Subscribe = 1,
+    SubscribeTracks = 2,
+};
+
 struct SetupChannel
 {
     uint16_t channel_id;
+    ChannelType channel_type;
     std::vector<std::span<const uint8_t>> track_namespace;
     std::span<const uint8_t> track_name;
 };
@@ -130,13 +139,16 @@ inline std::optional<SetupChannel> DecodeSetupChannel(std::span<const uint8_t> v
 
     Reader reader(value);
     const auto channel_id = reader.Integer<uint16_t>();
+    const auto channel_type = reader.Integer<uint8_t>();
     const auto num_fields = reader.Integer<uint8_t>();
-    if (!channel_id || !num_fields || *num_fields > Max_Namespace_Fields)
+    if (!channel_id || !channel_type
+        || *channel_type > static_cast<uint8_t>(ChannelType::SubscribeTracks) || !num_fields
+        || *num_fields > Max_Namespace_Fields)
     {
         return std::nullopt;
     }
 
-    SetupChannel message{*channel_id, {}, {}};
+    SetupChannel message{*channel_id, static_cast<ChannelType>(*channel_type), {}, {}};
     for (size_t i = 0; i < *num_fields; ++i)
     {
         const auto field = reader.Name();
@@ -147,7 +159,13 @@ inline std::optional<SetupChannel> DecodeSetupChannel(std::span<const uint8_t> v
         message.track_namespace.push_back(*field);
     }
 
-    const auto track_name = reader.Name();
+    const auto name_size = reader.Integer<uint16_t>();
+    if (!name_size
+        || (*name_size == 0) != (message.channel_type == ChannelType::SubscribeTracks))
+    {
+        return std::nullopt;
+    }
+    const auto track_name = reader.Bytes(*name_size);
     if (!track_name || !reader.Rest().empty())
     {
         return std::nullopt;
