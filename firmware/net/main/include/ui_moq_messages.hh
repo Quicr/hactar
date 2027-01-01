@@ -31,6 +31,8 @@ static constexpr size_t Max_Namespace_Fields = 32;
 //   channel id (2), channel type (1), number of track namespace fields (1),
 //   for each field: length (2) and bytes, track name: length (2) and bytes
 // The track name is empty for SubscribeTracks, and not empty for the other types.
+// For SubscribeTracks the namespace is a prefix, and the channel gets the objects of every track
+// with a namespace that starts with it. The messages about objects do not say which track it was.
 enum class ChannelType : uint8_t
 {
     Publish = 0,

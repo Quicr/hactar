@@ -31,9 +31,9 @@ public:
     void UpdateAITracks(ConfigState& config);
     void UpdateChannelTracks(ConfigState& config);
 
-    // Publishes or subscribes to the track, now or when the relay is connected. The type can not be
-    // SubscribeTracks. UI is told about the state of the channel, now and each time that it
-    // changes.
+    // Publishes or subscribes to the track, now or when the relay is connected. For SubscribeTracks
+    // this is for all the tracks in the namespace, and the track name is not used. UI is told about
+    // the state of the channel, now and each time that it changes.
     void SetupChannel(uint16_t channel_id,
                       ui_moq::ChannelType type,
                       const quicr::FullTrackName& full_track_name);

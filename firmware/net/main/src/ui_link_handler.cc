@@ -21,13 +21,6 @@ static void HandleMoqSetupChannel(MoqContext& moq_context, std::span<const uint8
     NET_LOG_INFO("MoqSetupChannel channel %d track %s", (int)message->channel_id,
                  ui_moq::TrackToString(*message, Max_Track_Text).c_str());
 
-    // TODO support SubscribeTracks
-    if (message->channel_type == ui_moq::ChannelType::SubscribeTracks)
-    {
-        NET_LOG_ERROR("Channel %d: subscribe tracks is not supported", (int)message->channel_id);
-        return;
-    }
-
     quicr::FullTrackName full_track_name;
     full_track_name.name_space =
         quicr::TrackNamespace(std::span<const std::span<const uint8_t>>(message->track_namespace));

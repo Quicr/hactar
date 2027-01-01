@@ -101,6 +101,13 @@ public:
     void StatusChanged(const std::shared_ptr<quicr::Session>& session,
                        quicr::Session::Status status) override;
 
+    // The relay does this for each track of a subscribe tracks channel.
+    quicr::Reply<const quicr::PublishResponse, quicr::PublishErrorCode>
+    PublishReceived(const std::shared_ptr<quicr::Session>& session,
+                    const quicr::RequestInfo& request,
+                    const quicr::PublishAttributes& publish_attributes,
+                    std::weak_ptr<quicr::SubscribeNamespaceHandler> sub_ns_handler) override;
+
 private:
     Serial& ui_layer;
     std::vector<std::shared_ptr<TrackReader>>& readers;

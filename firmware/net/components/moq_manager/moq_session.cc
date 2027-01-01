@@ -137,6 +137,20 @@ void SessionCallbacks::StatusChanged(const std::shared_ptr<quicr::Session>& sess
     ui_layer.Write(packet);
 }
 
+quicr::Reply<const quicr::PublishResponse, quicr::PublishErrorCode>
+SessionCallbacks::PublishReceived(const std::shared_ptr<quicr::Session>& session,
+                                  const quicr::RequestInfo& request,
+                                  const quicr::PublishAttributes& publish_attributes,
+                                  std::weak_ptr<quicr::SubscribeNamespaceHandler> sub_ns_handler)
+{
+    // Do not lock tracks_mutex here. Another thread can have that while it waits for libquicr.
+    if (const auto channel = std::dynamic_pointer_cast<TracksChannel>(sub_ns_handler.lock()))
+    {
+        return channel->Accept(*session, request, publish_attributes);
+    }
+    return Callbacks::PublishReceived(session, request, publish_attributes, sub_ns_handler);
+}
+
 std::shared_ptr<NetLogger> moq::NetLogger::Get()
 {
     static std::shared_ptr<NetLogger> logger = std::make_shared<NetLogger>(Private{});

@@ -143,6 +143,15 @@ void MoqContext::Disconnect()
                     writer = writer->Renew();
                     writer->ReportState();
                 }
+
+#if !HACTAR_LEGACY_LIBQUICR
+                if (auto& tracks_reader = tracks.tracks_reader)
+                {
+                    tracks_reader->Stop(*session);
+                    tracks_reader = tracks_reader->Renew();
+                    tracks_reader->ReportState();
+                }
+#endif
             }
         }
 
@@ -226,6 +235,14 @@ void MoqContext::SetupChannel(const uint16_t channel_id,
                               const ui_moq::ChannelType type,
                               const quicr::FullTrackName& full_track_name)
 {
+#if HACTAR_LEGACY_LIBQUICR
+    if (type == ui_moq::ChannelType::SubscribeTracks)
+    {
+        NET_LOG_ERROR("Channel %d: legacy libquicr has no subscribe tracks", (int)channel_id);
+        return;
+    }
+#endif
+
     RunOnPthread([&] {
         std::lock_guard lock(tracks_mutex);
 #if HACTAR_LEGACY_LIBQUICR
@@ -239,7 +256,11 @@ void MoqContext::SetupChannel(const uint16_t channel_id,
         auto& tracks = channels[channel_id];
         // UI sets up its channels again each time that the relay connects, so this can be the same
         // one
-        const bool same_track = (tracks.reader || tracks.writer) && tracks.type == type
+        bool is_set_up = tracks.reader || tracks.writer;
+#if !HACTAR_LEGACY_LIBQUICR
+        is_set_up = is_set_up || tracks.tracks_reader;
+#endif
+        const bool same_track = is_set_up && tracks.type == type
                              && tracks.full_track_name.name_space == full_track_name.name_space
                              && tracks.full_track_name.name == full_track_name.name;
 
@@ -275,6 +296,17 @@ void MoqContext::SetupChannel(const uint16_t channel_id,
             }
             tracks.reader.reset();
         }
+#if !HACTAR_LEGACY_LIBQUICR
+        if (tracks.tracks_reader && (!same_track || tracks.tracks_reader->HasEnded()))
+        {
+            tracks.tracks_reader->Detach();
+            if (ready)
+            {
+                tracks.tracks_reader->Stop(*session);
+            }
+            tracks.tracks_reader.reset();
+        }
+#endif
 
         tracks.type = type;
         tracks.full_track_name = full_track_name;
@@ -291,6 +323,17 @@ void MoqContext::SetupChannel(const uint16_t channel_id,
             }
             tracks.writer->ReportState();
         }
+#if !HACTAR_LEGACY_LIBQUICR
+        else if (type == ui_moq::ChannelType::SubscribeTracks)
+        {
+            if (!tracks.tracks_reader)
+            {
+                tracks.tracks_reader = std::make_shared<moq::TracksChannel>(
+                    full_track_name.name_space, channel_id, ui_layer, object_cache);
+            }
+            tracks.tracks_reader->ReportState();
+        }
+#endif
         else
         {
             if (!tracks.reader)
