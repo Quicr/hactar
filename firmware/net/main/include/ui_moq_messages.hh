@@ -26,7 +26,8 @@ static constexpr size_t Max_Payload_Size = 200;
 static constexpr size_t Max_Namespace_Fields = 32;
 
 // UiToNet::MoqSetupChannel. After this, channel_id is shorthand for the full track name.
-// NET subscribes to the track, and sends a MoqChannelStatus each time the state changes.
+// NET publishes or subscribes to the track, as the channel type says, and sends a
+// MoqChannelStatus each time the state changes.
 //   channel id (2), channel type (1), number of track namespace fields (1),
 //   for each field: length (2) and bytes, track name: length (2) and bytes
 // The track name is empty for SubscribeTracks, and not empty for the other types.

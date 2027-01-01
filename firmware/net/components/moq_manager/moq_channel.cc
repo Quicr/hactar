@@ -151,6 +151,7 @@ static constexpr uint32_t Publish_Ttl_Ms = 5000;
 
 ChannelWriter::ChannelWriter(const quicr::FullTrackName& full_track_name,
                              const uint16_t channel_id,
+                             Serial& ui_layer,
                              const quicr::messages::Location largest_location) :
 #if HACTAR_LEGACY_LIBQUICR
     PublishTrackHandler(full_track_name,
@@ -169,9 +170,18 @@ ChannelWriter::ChannelWriter(const quicr::FullTrackName& full_track_name,
                         largest_location),
 #endif
     channel_id(channel_id),
+    ui_layer(ui_layer),
     published(false),
-    ended(false)
+    ended(false),
+    state(ui_moq::ChannelState::Pending),
+    detached(false)
 {
+}
+
+void ChannelWriter::ReportState()
+{
+    std::lock_guard lock(state_mutex);
+    SendState();
 }
 
 void ChannelWriter::Push(const uint64_t group_id,
@@ -195,6 +205,13 @@ bool ChannelWriter::BeginPublish()
     return !published.exchange(true);
 }
 
+void ChannelWriter::PublishFailed(const char* reason)
+{
+    NET_LOG_ERROR("Channel %d publish failed: %.100s", (int)channel_id, reason);
+    End();
+    SetState(ui_moq::ChannelState::Error);
+}
+
 void ChannelWriter::End()
 {
     ended = true;
@@ -205,10 +222,17 @@ bool ChannelWriter::HasEnded() const
     return ended;
 }
 
+void ChannelWriter::Detach()
+{
+    std::lock_guard lock(state_mutex);
+    detached = true;
+}
+
 std::shared_ptr<ChannelWriter> ChannelWriter::Renew()
 {
-    auto writer =
-        std::make_shared<ChannelWriter>(GetFullTrackName(), channel_id, GetLargestLocation());
+    Detach();
+    auto writer = std::make_shared<ChannelWriter>(GetFullTrackName(), channel_id, ui_layer,
+                                                  GetLargestLocation());
     std::lock_guard lock(mutex);
     writer->waiting.swap(waiting);
     return writer;
@@ -223,28 +247,58 @@ void ChannelWriter::StatusChanged(const Status status)
     case Status::kOk:
     case Status::kNewGroupRequested:
     case Status::kSubscriptionUpdated:
+        SetState(ui_moq::ChannelState::Ready);
         SendWaiting();
+        break;
+    case Status::kPaused:
+    case Status::kNoSubscribers:
+        // The relay has the track, and objects wait until it wants them
+        SetState(ui_moq::ChannelState::Ready);
         break;
     case Status::kPendingAnnounceResponse:
     case Status::kPendingPublishOk:
-    case Status::kPaused:
-    case Status::kNoSubscribers:
-        // Objects wait until the relay wants them
+        SetState(ui_moq::ChannelState::Pending);
+        break;
+    case Status::kNotConnected:
+        // This is published again when the relay is back
+        End();
+        SetState(ui_moq::ChannelState::Pending);
         break;
     default:
         End();
+        SetState(ui_moq::ChannelState::Error);
         break;
     }
 }
 
 void ChannelWriter::RequestError(const ErrorCode error_code, const std::string reason)
 {
-    NET_LOG_ERROR("Channel %d relay rejected publish, error %d: %.100s", (int)channel_id,
-                  (int)error_code, reason.c_str());
-    End();
+    NET_LOG_ERROR("Channel %d relay rejected publish, error %d", (int)channel_id, (int)error_code);
+    PublishFailed(reason.c_str());
     // The next object from UI tries again, but do not try with these for ever
     std::lock_guard lock(mutex);
     waiting.clear();
+}
+
+void ChannelWriter::SetState(const ui_moq::ChannelState new_state)
+{
+    std::lock_guard lock(state_mutex);
+    if (state == new_state)
+    {
+        return;
+    }
+    state = new_state;
+    SendState();
+}
+
+void ChannelWriter::SendState()
+{
+    if (detached)
+    {
+        return;
+    }
+    ui_layer.Reply(static_cast<uint16_t>(ui_net_link::NetToUi::MoqChannelStatus),
+                   ui_moq::EncodeChannelStatus(channel_id, state));
 }
 
 void ChannelWriter::SendWaiting()

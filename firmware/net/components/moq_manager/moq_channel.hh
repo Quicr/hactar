@@ -27,9 +27,9 @@
 namespace moq
 {
 
-// The subscription for a channel that UI set up with MoqSetupChannel. Tells UI about each change
-// of its state with MoqChannelStatus. Puts the objects from the relay in the cache, and tells UI
-// about each one with MoqGotObject.
+// The subscription for a subscribe channel that UI set up with MoqSetupChannel. Tells UI about each
+// change of its state with MoqChannelStatus. Puts the objects from the relay in the cache, and
+// tells UI about each one with MoqGotObject.
 class Channel : public quicr::SubscribeTrackHandler
 {
 #if HACTAR_LEGACY_LIBQUICR
@@ -85,8 +85,9 @@ private:
     bool detached;
 };
 
-// Publishes the objects from UI on the track of a channel, with the ids that UI gave them. This is
-// only for one connection to the relay, after that use Renew.
+// Publishes the objects from UI on the track of a publish channel, with the ids that UI gave them.
+// Tells UI about each change of its state with MoqChannelStatus. This is only for one connection to
+// the relay, after that use Renew.
 class ChannelWriter : public quicr::PublishTrackHandler
 {
 #if HACTAR_LEGACY_LIBQUICR
@@ -98,7 +99,11 @@ class ChannelWriter : public quicr::PublishTrackHandler
 public:
     ChannelWriter(const quicr::FullTrackName& full_track_name,
                   uint16_t channel_id,
+                  Serial& ui_layer,
                   quicr::messages::Location largest_location = {0, 0});
+
+    // Sends the current state to UI, even if it did not change.
+    void ReportState();
 
     // Sends the object, now or when the relay has accepted the track.
     void Push(uint64_t group_id, uint64_t object_id, std::span<const uint8_t> payload);
@@ -106,11 +111,18 @@ public:
     // Returns false if this was already published.
     bool BeginPublish();
 
+    // The publish could not be sent, or the relay rejected it.
+    void PublishFailed(const char* reason);
+
     // This can not send anything any more.
     void End();
     bool HasEnded() const;
 
-    // Makes the one to use after this has ended. It gets the objects that were not sent yet.
+    // Stops sending anything to UI, for when another object takes over the channel.
+    void Detach();
+
+    // Makes the one to use after this has ended, and detaches this. The new one gets the objects
+    // that were not sent yet.
     std::shared_ptr<ChannelWriter> Renew();
 
     //
@@ -132,7 +144,12 @@ private:
     // This needs the mutex to be locked
     void Send(const Object& object);
 
+    void SetState(ui_moq::ChannelState new_state);
+    // This needs the state_mutex to be locked
+    void SendState();
+
     const uint16_t channel_id;
+    Serial& ui_layer;
 
     // libquicr can call StatusChanged with its own locks held, so only lock this there when the
     // track can be used.
@@ -141,28 +158,32 @@ private:
     std::optional<quicr::messages::Location> last_sent;
     std::atomic<bool> published;
     std::atomic<bool> ended;
+
+    // Held while sending the state, so that UI gets the changes in order. This is not the mutex
+    // above, as StatusChanged can not always lock that. Do not call libquicr with this locked.
+    std::mutex state_mutex;
+    ui_moq::ChannelState state;
+    bool detached;
 };
 
-// The tracks of a channel. There is no writer until UI publishes something on the channel, as it
-// can also be the track of another device.
+// A channel that UI set up. A publish channel only has a writer, and a subscribe channel only has a
+// reader.
 struct ChannelTracks
 {
+    ui_moq::ChannelType type = ui_moq::ChannelType::Subscribe;
+    quicr::FullTrackName full_track_name;
     std::shared_ptr<Channel> reader;
     std::shared_ptr<ChannelWriter> writer;
 };
 
-// Publishes the track of the channel, if there is something to publish and unless that was
-// already done.
+// Publishes the track of a publish channel, unless that was already done.
 template <typename Session>
 void PublishChannel(Session& session, ChannelTracks& tracks)
 {
-    if (!tracks.writer)
-    {
-        return;
-    }
     if (tracks.writer->HasEnded())
     {
         tracks.writer = tracks.writer->Renew();
+        tracks.writer->ReportState();
     }
     if (!tracks.writer->BeginPublish())
     {
@@ -175,12 +196,11 @@ void PublishChannel(Session& session, ChannelTracks& tracks)
     }
     catch (const std::exception& ex)
     {
-        NET_LOG_ERROR("Channel publish failed: %.100s", ex.what());
-        tracks.writer->End();
+        tracks.writer->PublishFailed(ex.what());
     }
 }
 
-// Subscribes to the track of the channel, unless that was already done.
+// Subscribes to the track of a subscribe channel, unless that was already done.
 template <typename Session>
 void SubscribeChannel(Session& session, const std::shared_ptr<Channel>& channel)
 {
@@ -199,13 +219,18 @@ void SubscribeChannel(Session& session, const std::shared_ptr<Channel>& channel)
     }
 }
 
-// Starts using the channel on a session that is ready. This publishes first, as a relay can reject
-// a subscribe for a track without a publisher.
+// Starts using the channel on a session that is ready.
 template <typename Session>
 void ConnectChannel(Session& session, ChannelTracks& tracks)
 {
-    PublishChannel(session, tracks);
-    SubscribeChannel(session, tracks.reader);
+    if (tracks.writer)
+    {
+        PublishChannel(session, tracks);
+    }
+    if (tracks.reader)
+    {
+        SubscribeChannel(session, tracks.reader);
+    }
 }
 
 } // namespace moq

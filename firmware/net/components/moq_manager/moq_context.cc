@@ -125,18 +125,23 @@ void MoqContext::Disconnect()
 
             for (auto& [channel_id, tracks] : channels)
             {
-                auto& channel = tracks.reader;
-                // Start again with a new one, that waits for the next session
-                channel->Detach();
-                session->UnsubscribeTrack(channel);
-                channel = std::make_shared<moq::Channel>(channel->GetFullTrackName(), channel_id,
-                                                         ui_layer, object_cache);
-                channel->ReportState();
-
-                if (tracks.writer)
+                // Start again with new ones, that wait for the next session
+                if (auto& channel = tracks.reader)
                 {
-                    session->UnpublishTrack(tracks.writer);
-                    tracks.writer->End();
+                    channel->Detach();
+                    session->UnsubscribeTrack(channel);
+                    channel = std::make_shared<moq::Channel>(tracks.full_track_name, channel_id,
+                                                             ui_layer, object_cache);
+                    channel->ReportState();
+                }
+
+                if (auto& writer = tracks.writer)
+                {
+                    writer->Detach();
+                    session->UnpublishTrack(writer);
+                    writer->End();
+                    writer = writer->Renew();
+                    writer->ReportState();
                 }
             }
         }
@@ -218,6 +223,7 @@ void MoqContext::UpdateChannelTracks(ConfigState& config)
 }
 
 void MoqContext::SetupChannel(const uint16_t channel_id,
+                              const ui_moq::ChannelType type,
                               const quicr::FullTrackName& full_track_name)
 {
     RunOnPthread([&] {
@@ -231,14 +237,15 @@ void MoqContext::SetupChannel(const uint16_t channel_id,
         const bool ready = session && session->GetStatus() == Session::Status::kReady;
 
         auto& tracks = channels[channel_id];
-        auto& channel = tracks.reader;
         // UI sets up its channels again each time that the relay connects, so this can be the same
         // one
-        const bool same_track = channel
-                             && channel->GetFullTrackName().name_space == full_track_name.name_space
-                             && channel->GetFullTrackName().name == full_track_name.name;
-        if (!same_track && tracks.writer)
+        const bool same_track = (tracks.reader || tracks.writer) && tracks.type == type
+                             && tracks.full_track_name.name_space == full_track_name.name_space
+                             && tracks.full_track_name.name == full_track_name.name;
+
+        if (tracks.writer && !same_track)
         {
+            tracks.writer->Detach();
             if (ready)
             {
                 try
@@ -252,32 +259,51 @@ void MoqContext::SetupChannel(const uint16_t channel_id,
             }
             tracks.writer.reset();
         }
-        if (!same_track || channel->HasFailed())
+        if (tracks.reader && (!same_track || tracks.reader->HasFailed()))
         {
-            if (channel)
+            tracks.reader->Detach();
+            if (ready)
             {
-                channel->Detach();
-                if (ready)
+                try
                 {
-                    try
-                    {
-                        session->UnsubscribeTrack(channel);
-                    }
-                    catch (const std::exception& ex)
-                    {
-                        NET_LOG_ERROR("Channel %d unsubscribe failed: %s", (int)channel_id,
-                                      ex.what());
-                    }
+                    session->UnsubscribeTrack(tracks.reader);
+                }
+                catch (const std::exception& ex)
+                {
+                    NET_LOG_ERROR("Channel %d unsubscribe failed: %s", (int)channel_id, ex.what());
                 }
             }
-            channel =
-                std::make_shared<moq::Channel>(full_track_name, channel_id, ui_layer, object_cache);
+            tracks.reader.reset();
         }
 
-        channel->ReportState();
+        tracks.type = type;
+        tracks.full_track_name = full_track_name;
+        if (type == ui_moq::ChannelType::Publish)
+        {
+            if (!tracks.writer)
+            {
+                tracks.writer =
+                    std::make_shared<moq::ChannelWriter>(full_track_name, channel_id, ui_layer);
+            }
+            else if (tracks.writer->HasEnded())
+            {
+                tracks.writer = tracks.writer->Renew();
+            }
+            tracks.writer->ReportState();
+        }
+        else
+        {
+            if (!tracks.reader)
+            {
+                tracks.reader = std::make_shared<moq::Channel>(full_track_name, channel_id,
+                                                               ui_layer, object_cache);
+            }
+            tracks.reader->ReportState();
+        }
+
         if (ready)
         {
-            moq::SubscribeChannel(*session, channel);
+            moq::ConnectChannel(*session, tracks);
         }
     });
 }
@@ -299,8 +325,8 @@ void MoqContext::PublishObject(const uint16_t channel_id,
         auto& tracks = it->second;
         if (!tracks.writer)
         {
-            tracks.writer =
-                std::make_shared<moq::ChannelWriter>(tracks.reader->GetFullTrackName(), channel_id);
+            NET_LOG_ERROR("Channel %d is not a publish channel, can not publish", (int)channel_id);
+            return;
         }
 
 #if HACTAR_LEGACY_LIBQUICR

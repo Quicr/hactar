@@ -21,7 +21,7 @@ static void HandleMoqSetupChannel(MoqContext& moq_context, std::span<const uint8
     NET_LOG_INFO("MoqSetupChannel channel %d track %s", (int)message->channel_id,
                  ui_moq::TrackToString(*message, Max_Track_Text).c_str());
 
-    // TODO support SubscribeTracks. Publish and Subscribe are not treated differently yet.
+    // TODO support SubscribeTracks
     if (message->channel_type == ui_moq::ChannelType::SubscribeTracks)
     {
         NET_LOG_ERROR("Channel %d: subscribe tracks is not supported", (int)message->channel_id);
@@ -32,7 +32,7 @@ static void HandleMoqSetupChannel(MoqContext& moq_context, std::span<const uint8
     full_track_name.name_space =
         quicr::TrackNamespace(std::span<const std::span<const uint8_t>>(message->track_namespace));
     full_track_name.name.assign(message->track_name.begin(), message->track_name.end());
-    moq_context.SetupChannel(message->channel_id, full_track_name);
+    moq_context.SetupChannel(message->channel_id, message->channel_type, full_track_name);
 }
 
 static void HandleMoqPublishObject(MoqContext& moq_context, std::span<const uint8_t> value)
