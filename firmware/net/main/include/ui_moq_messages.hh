@@ -163,8 +163,7 @@ inline std::optional<SetupChannel> DecodeSetupChannel(std::span<const uint8_t> v
     }
 
     const auto name_size = reader.Integer<uint16_t>();
-    if (!name_size
-        || (*name_size == 0) != (message.channel_type == ChannelType::SubscribeTracks))
+    if (!name_size || (*name_size == 0) != (message.channel_type == ChannelType::SubscribeTracks))
     {
         return std::nullopt;
     }
