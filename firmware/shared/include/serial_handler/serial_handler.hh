@@ -2,6 +2,7 @@
 
 #include "link_packet_t.hh"
 #include "ring_buffer.hh"
+#include <atomic>
 #include <string>
 
 #ifdef PLATFORM_ESP
@@ -95,7 +96,9 @@ protected:
 
     uint16_t rx_write_idx;
     uint16_t rx_read_idx;
-    volatile uint16_t unread;
+    // The receiver adds to this and the reader takes from it, on different tasks or in an
+    // interrupt, so the changes have to be atomic or one can be lost.
+    std::atomic<uint16_t> unread;
     volatile uint16_t update_cache;
 
     void (*Transmit)(void* self);
